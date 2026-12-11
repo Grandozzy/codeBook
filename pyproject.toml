@@ -9,6 +9,7 @@ description = "Read any codebase as a book: pseudocode by feature, with an advis
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+authors = [{ name = "Asamoah Yaw" }]
 keywords = ["code-explainer", "pseudocode", "documentation", "code-review", "ai", "llm", "deepseek", "kimi", "claude", "openai"]
 classifiers = [
   "Development Status :: 4 - Beta",

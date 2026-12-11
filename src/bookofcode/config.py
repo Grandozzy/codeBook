@@ -17,6 +17,8 @@ class AIConfig:
     second_opinion: str = ""  # a second provider name, to flag disagreement
     grade_tests: bool = False
     min_loc_to_grade: int = 6
+    challenge_model: str = ""  # a stronger model checks each finding; empty picks a sensible one for the provider
+    verify_findings: bool = True  # have a second pass try to refute every UNDER or OVER before it is shown
 
 
 @dataclass

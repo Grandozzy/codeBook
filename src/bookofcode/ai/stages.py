@@ -69,6 +69,12 @@ def grade_prompt(unit: Unit, units: dict[str, Unit], purposes: dict[str, str], p
     return load("grade"), f"FACTS (exact):\n{_facts(unit)}\n\nCONTEXT:\n{_context(unit, units, purposes)}{steps}\n\nSOURCE (line numbers are real file lines):\n{numbered_source(unit, 600)}"
 
 
+def challenge_prompt(unit: Unit, grade: Grade) -> tuple[str, str]:
+    quotes = "\n".join(f"  - lines {e.lines}: {e.quote!r}: {e.note}" for e in grade.evidence) or "  (none)"
+    finding = f"GRADE: {grade.grade}\nREASON: {grade.reason}\nEVIDENCE:\n{quotes}\nSUGGESTION: {grade.suggestion}"
+    return load("challenge"), f"THE COLLEAGUE'S FINDING:\n{finding}\n\nTHE CODE (line numbers are real file lines):\n{numbered_source(unit, 600)}"
+
+
 def coverage_misses(unit: Unit, pseudo: Pseudocode) -> list[str]:
     """What the code does that the pseudocode left out. The parser's own list is the reference."""
     text = pseudo.as_text().lower()

@@ -16,7 +16,9 @@ from bookofcode.scan import run_scan
 from bookofcode.schemas import Pseudocode
 
 
-def fake_answer(system: str, user: str, *, skip_calls: bool = False, grade: str = "BEST", cite: int | None = None) -> str:
+def fake_answer(system: str, user: str, *, skip_calls: bool = False, grade: str = "BEST", cite: int | None = None, dispute_all: bool = False) -> str:
+    if "second reviewer" in system:
+        return json.dumps({"holds": not dispute_all, "reason": "The language allows this." if dispute_all else "Agreed."})
     if "plain-language pseudocode" in system:
         calls = re.search(r"calls \(all, exact\): (.*)", user).group(1)
         names = [] if skip_calls or calls == "none" else [c.strip() for c in calls.split(",")]
@@ -230,3 +232,48 @@ def test_book_without_ai_is_honest_about_it(scan, tmp_path):
     render_book(scan, {}, out)
     html = (out / "matches.html").read_text()
     assert "Outline of facts (no AI)" in html and "Over-engineered" not in html
+
+
+def test_a_finding_that_fails_the_challenge_is_marked_disputed_and_low_confidence(scan, tmp_path):
+    _p, _c, doc = make(scan, tmp_path, answer=lambda s, u: fake_answer(s, u, grade="UNDER", dispute_all=True))
+    doc.run(workers=1)
+    graded = [d for d in doc.store.docs.values() if d.grade]
+    assert graded and all(d.grade.confidence == "low" for d in graded)
+    assert all(any(f.startswith("Disputed on review: The language allows this.") for f in d.flags) for d in graded)
+
+
+def test_a_finding_that_survives_is_left_alone_and_best_grades_are_never_challenged(scan, tmp_path):
+    asked: list[str] = []
+
+    def answer(system, user):
+        if "second reviewer" in system:
+            asked.append(user)
+        return fake_answer(system, user, grade="UNDER")
+
+    _p, _c, doc = make(scan, tmp_path, answer=answer)
+    doc.run(workers=1)
+    assert asked and not any(f.startswith("Disputed") for d in doc.store.docs.values() for f in d.flags)
+    asked.clear()
+
+    def best(system, user):
+        if "second reviewer" in system:
+            asked.append(user)
+        return fake_answer(system, user, grade="BEST")
+
+    _p2, _c2, doc2 = make(scan, tmp_path / "b", answer=best)
+    doc2.run(workers=1)
+    assert not asked
+
+
+def test_a_separate_challenger_does_the_challenging_not_the_grader(scan, tmp_path):
+    grader = FakeProvider(lambda s, u: fake_answer(s, u, grade="UNDER"), model="small")
+    challenger = FakeProvider(lambda s, u: fake_answer(s, u, dispute_all=True), model="large")
+    store = Store(tmp_path / "store")
+    doc = Documenter(scan, AIConfig(provider="fake"), AIClient(grader, None), store, challenger=AIClient(challenger, None))
+    doc.run(workers=1)
+    assert challenger.calls > 0
+    graded = [d for d in store.docs.values() if d.grade]
+    assert graded and all(any(f.startswith("Disputed") for f in d.flags) for d in graded)
+    from bookofcode.ai.providers import default_challenge_model
+
+    assert default_challenge_model("claude-cli") == "claude-sonnet-5-5" and default_challenge_model("openai") == ""

@@ -49,6 +49,11 @@ class Grade(BaseModel):
     confidence: Literal["low", "medium", "high"] = "medium"
 
 
+class Challenge(BaseModel):
+    holds: bool
+    reason: str = ""
+
+
 class Rollup(BaseModel):
     summary: str
     strengths: list[str] = Field(default_factory=list)

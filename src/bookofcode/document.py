@@ -14,6 +14,7 @@ from .ai.base import BudgetExceeded, FatalProviderError, ProviderError, estimate
 from .ai.client import AIClient
 from .ai.stages import (
     ChapterAI,
+    challenge_prompt,
     chapter_prompt,
     coverage_misses,
     grade_prompt,
@@ -26,7 +27,7 @@ from .features import BEHAVIOUR
 from .models import Unit
 from .outline import template
 from .scan import Scan
-from .schemas import ChapterDoc, Grade, Pseudocode, UnitDoc
+from .schemas import Challenge, ChapterDoc, Grade, Pseudocode, UnitDoc
 
 Event = dict[str, object]
 
@@ -120,8 +121,9 @@ def wants_grade(unit: Unit, config: AIConfig) -> bool:
 
 
 class Documenter:
-    def __init__(self, scan: Scan, config: AIConfig, client: AIClient | None, store: Store, second: AIClient | None = None, progress: Callable[[Event], None] | None = None) -> None:
+    def __init__(self, scan: Scan, config: AIConfig, client: AIClient | None, store: Store, second: AIClient | None = None, progress: Callable[[Event], None] | None = None, challenger: AIClient | None = None) -> None:
         self.scan, self.config, self.client, self.second, self.store = scan, config, client, second, store
+        self.challenger = challenger
         self.progress = progress or (lambda _e: None)
         self.cancel = threading.Event()
         self._purposes: dict[str, str] = {}
@@ -150,6 +152,9 @@ class Documenter:
                 est.grade_calls += 1
                 est.input_tokens += estimate_tokens(gsystem + guser) + 250
                 est.output_tokens += 650
+                # about a third of grades are not BEST and get a challenge pass
+                est.input_tokens += estimate_tokens(gsystem + guser) // 3
+                est.output_tokens += 90
         for chapter in self.scan.book.chapters:
             if chapter.flows and chapter.slug not in self.store.chapters and (chapters is None or chapter.slug in chapters):
                 est.chapter_calls += 1
@@ -197,6 +202,13 @@ class Documenter:
                     regrade, _ = self.client.ask_json("grade:citations", gsystem, again, Grade, 2200)
                     grade, flags = validate_grade(unit, regrade)
                 doc.flags.extend(flags)
+                if grade.grade != "BEST" and self.config.verify_findings:
+                    # A finding is only as good as its reasoning. Ask for the opposite case before showing it.
+                    csystem, cuser = challenge_prompt(unit, grade)
+                    verdict, _ = (self.challenger or self.client).ask_json("challenge", csystem, cuser, Challenge, 800)
+                    if not verdict.holds:
+                        doc.flags.append(f"Disputed on review: {verdict.reason}")
+                        grade = grade.model_copy(update={"confidence": "low"})
                 if grade.confidence == "low":
                     doc.flags.append("The AI reported low confidence in this grade.")
                 doc.grade = grade

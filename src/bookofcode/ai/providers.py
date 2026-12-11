@@ -188,6 +188,15 @@ class FakeProvider:
         return Completion(text=text, usage=Usage(estimate_tokens(system + user), estimate_tokens(text)), model=self.model, provider=self.name)
 
 
+# The model that tries to refute a finding should be stronger than the one that wrote it: in testing, a small model
+# repeated a false claim about the language and a larger one caught it. Providers not listed reuse the grading model.
+CHALLENGE_DEFAULTS = {"anthropic": "claude-sonnet-5-5", "claude-cli": "claude-sonnet-5-5", "claude": "claude-sonnet-5-5"}
+
+
+def default_challenge_model(provider: str) -> str:
+    return CHALLENGE_DEFAULTS.get(provider.lower(), "")
+
+
 def make_provider(name: str, model: str = "", command: str = "") -> object:
     name = name.lower()
     if name == "anthropic":

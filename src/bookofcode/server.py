@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 from .ai.base import FatalProviderError, ProviderError
 from .ai.cache import Cache
 from .ai.client import AIClient
-from .ai.providers import make_provider
+from .ai.providers import default_challenge_model, make_provider
 from .config import Config
 from .document import Documenter, Store
 from .history import changes, snapshot
@@ -96,7 +96,14 @@ class App:
             chapters = [c for c in self.scan.book.chapters if c.slug in features] if features else None
             only = {u.id for c in chapters for p in c.files for u in self.scan.files[p].units} if chapters else None
             slugs = {c.slug for c in chapters} if chapters else None
-            documenter = Documenter(self.scan, self.config.ai, client, self.store, progress=self.emit)
+            challenger = None
+            model = self.config.ai.challenge_model or default_challenge_model(body.get("provider", "claude-cli"))
+            if self.config.ai.verify_findings and model and model != client.provider.model:
+                try:
+                    challenger = self.client(body.get("provider", "claude-cli"), model, 0.0)
+                except FatalProviderError:
+                    challenger = None
+            documenter = Documenter(self.scan, self.config.ai, client, self.store, progress=self.emit, challenger=challenger)
             self.documenter = documenter
             self.messages = []
 

@@ -52,7 +52,15 @@ Plus a contents tree, search, grade filters, previous/next, a print stylesheet a
 
 ### How grading works (and what it is not)
 
-For each piece, the AI must first state the **intent**, list **two or three viable ways** to build it with their algorithmic cost and trade-offs, choose the **most logical one at the real scale**, compare the actual code to it, and only then grade. *Best-engineered* is the default for sound code; *Under* needs a concrete failure, *Over* needs the named unnecessary structure and the simpler version. Grades are **advisory**: an AI's judgement, shown with its evidence and confidence, not a verdict. Low-confidence and disagreeing grades are flagged, never hidden.
+For each piece, the AI must first state the **intent**, list **two or three viable ways** to build it with their algorithmic cost and trade-offs, choose the **most logical one at the real scale**, compare the actual code to it, and only then grade. *Best-engineered* is the default for sound code; *Under* needs a concrete failure, *Over* needs the named unnecessary structure and the simpler version. Three safeguards stand between the AI and the page, because in testing a model confidently invented problems:
+
+1. **Quoted evidence.** Every claim must quote the code it is about, and the tool checks the quote really appears on the lines cited. An invented claim ("this is called twice") has nothing real to quote and is dropped.
+2. **A challenge pass.** Every UNDER or OVER finding is handed to a *stronger* model whose only job is to prove it wrong. Real example from testing: a small model called a valid `String.replace(..., () => value)` a bug, and checked its own work and agreed; a larger model correctly pointed out that JavaScript accepts a replacer function, and the finding was marked disputed. Set `challenge_model` to choose it; `verify_findings = false` turns it off.
+3. **A calibration set** (`calibration/`, `python scripts/calibrate.py`): six known cases that every prompt change is measured against (currently 6 of 6, and 12 of 12 over repeated runs).
+
+Findings that fail a check are **kept and labelled** ("Disputed on review", low confidence), never silently removed or silently shown.
+
+Grades are **advisory**: an AI's judgement, shown with its evidence and confidence, not a verdict. Low-confidence and disagreeing grades are flagged, never hidden.
 
 ## How features are found
 

@@ -10,7 +10,7 @@ from . import __version__
 from .ai.base import FatalProviderError
 from .ai.cache import Cache
 from .ai.client import AIClient
-from .ai.providers import make_provider
+from .ai.providers import default_challenge_model, make_provider
 from .config import Config, load
 from .document import Documenter, Store
 from .extract.common import slugify
@@ -100,6 +100,20 @@ def _client(config: Config, root: Path, provider_name: str, state: str | None = 
     return AIClient(provider, cache, config.ai.budget_usd, version=PROMPT_VERSION)  # type: ignore[arg-type]
 
 
+def _challenger(config: Config, root: Path, client: AIClient, state: str | None) -> AIClient | None:
+    """A stronger model to challenge findings, from the same provider. None means the grader checks its own work."""
+    if not config.ai.verify_findings:
+        return None
+    model = config.ai.challenge_model or default_challenge_model(config.ai.provider)
+    if not model or model == client.provider.model:
+        return None
+    try:
+        provider = make_provider(config.ai.provider, model, config.ai.command)
+    except FatalProviderError:
+        return None
+    return AIClient(provider, Cache(state_dir(root, state) / "cache.db"), config.ai.budget_usd, version=PROMPT_VERSION)  # type: ignore[arg-type]
+
+
 def _print_estimate(est, provider_name: str, model: str) -> None:
     print(f"\nPlan for {provider_name} ({model}):")
     print(f"  pseudocode requests   {est.pseudocode_calls:>7,}")
@@ -147,7 +161,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
     store = Store(state_dir(root, args.state))
-    documenter = Documenter(scan, config.ai, client, store, second, progress=lambda e: _progress(e))
+    challenger = _challenger(config, root, client, args.state)
+    documenter = Documenter(scan, config.ai, client, store, second, progress=lambda e: _progress(e), challenger=challenger)
     only, chapters = _scope(scan, args)
     est = documenter.estimate(client.provider.model, billed=client.provider.billed, only=only, chapters=chapters)
     _print_estimate(est, client.provider.name, client.provider.model)
@@ -161,6 +176,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     result = documenter.run(args.workers, only, chapters)
     print()
     spend = client.spend
+    if challenger:
+        print(f"Findings were challenged by {challenger.provider.model}: about ${challenger.spend.cost_usd:,.2f} more.")
     print(f"Documented {result.documented:,} · graded {result.graded:,} · chapters {result.chapters:,} · failed {result.failed:,}")
     print(f"AI calls {spend.calls:,} · from cache {spend.cache_hits:,} · spent about ${spend.cost_usd:,.2f}")
     if result.stopped_for:

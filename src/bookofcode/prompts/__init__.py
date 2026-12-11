@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from importlib import resources
 
-VERSION = "3"
+VERSION = "4"
 
 
 def load(name: str) -> str:

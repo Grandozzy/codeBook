@@ -33,6 +33,11 @@ dependencies = [
   "jinja2>=3.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Grandozzy/codeBook"
+Source = "https://github.com/Grandozzy/codeBook"
+Issues = "https://github.com/Grandozzy/codeBook/issues"
+
 [project.optional-dependencies]
 anthropic = ["anthropic>=0.40"]
 openai = ["openai>=1.50"]  # also used for Kimi, DeepSeek and any OpenAI-compatible service

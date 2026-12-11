@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from .base import Completion, FatalProviderError, ProviderError, Usage, estimate_tokens
 
@@ -38,34 +39,92 @@ class AnthropicProvider:
         return Completion(text=text, usage=Usage(response.usage.input_tokens, response.usage.output_tokens), model=self.model, provider=self.name)
 
 
+@dataclass(frozen=True)
+class Preset:
+    """An OpenAI-style service: where it lives, which environment variables hold the key, and a sensible default model."""
+
+    label: str
+    base_url: str
+    key_envs: tuple[str, ...]
+    base_env: str
+    model: str
+    key_help: str
+
+
+PRESETS: dict[str, Preset] = {
+    "openai": Preset("OpenAI", "", ("OPENAI_API_KEY",), "OPENAI_BASE_URL", "gpt-5", "Set OPENAI_API_KEY."),
+    "kimi": Preset(
+        "Kimi (Moonshot AI)", "https://api.moonshot.ai/v1", ("MOONSHOT_API_KEY", "KIMI_API_KEY"), "MOONSHOT_BASE_URL", "kimi-k2.6",
+        "Set MOONSHOT_API_KEY. Keys are regional: a key from platform.moonshot.cn needs MOONSHOT_BASE_URL=https://api.moonshot.cn/v1.",
+    ),
+    "deepseek": Preset("DeepSeek", "https://api.deepseek.com", ("DEEPSEEK_API_KEY",), "DEEPSEEK_BASE_URL", "deepseek-v4-pro", "Set DEEPSEEK_API_KEY."),
+    # any other service that speaks the OpenAI API: OpenRouter, Together, Novita, a local server, ...
+    "openai-compatible": Preset("an OpenAI-compatible service", "", ("OPENAI_API_KEY",), "OPENAI_BASE_URL", "", "Set OPENAI_API_KEY and OPENAI_BASE_URL, and pass --model."),
+}
+# These models spend tokens "thinking" before they answer, and the thinking counts against the limit. Leave room for both.
+ROOM_FOR_THINKING = 4
+
+
 class OpenAIProvider:
-    name = "openai"
+    """OpenAI itself, and every service that copies its API. Presets carry the address and key name; you bring the key."""
+
     default_concurrency = 8
     billed = True
 
-    def __init__(self, model: str = "gpt-5") -> None:
-        self.model = model
+    def __init__(self, preset: str = "openai", model: str = "", base_url: str = "", extra_body: dict | None = None, client=None) -> None:
+        spec = PRESETS[preset]
+        self.name = preset
+        self.model = model or spec.model
+        if not self.model:
+            raise FatalProviderError(f"Choose a model for {spec.label} with --model.")
+        self._extra_body = extra_body or None
+        self._compat = preset != "openai"  # compatible services use max_tokens; only OpenAI itself uses max_completion_tokens
         try:
             import openai
         except ImportError as error:
             raise FatalProviderError("Install the OpenAI extra: pip install 'bookofcode[openai]'") from error
-        if not os.environ.get("OPENAI_API_KEY"):
-            raise FatalProviderError("Set OPENAI_API_KEY (and optionally OPENAI_BASE_URL for OpenRouter or another compatible service).")
         self._openai = openai
-        self._client = openai.OpenAI(max_retries=0, timeout=180)
+        if client is not None:
+            self._client = client
+            return
+        key = next((os.environ[name] for name in spec.key_envs if os.environ.get(name)), "")
+        if not key:
+            raise FatalProviderError(f"No API key for {spec.label}. {spec.key_help} Your key stays on this computer and is sent only to that service.")
+        url = base_url or os.environ.get(spec.base_env, "") or spec.base_url
+        if preset == "openai-compatible" and not url:
+            raise FatalProviderError("Set OPENAI_BASE_URL to the service's address (for example https://openrouter.ai/api/v1).")
+        self._client = openai.OpenAI(api_key=key, base_url=url or None, max_retries=0, timeout=300)
+
+    def _call(self, system: str, user: str, max_tokens: int, json_mode: bool):
+        limit = max_tokens * ROOM_FOR_THINKING if self._compat else max_tokens
+        args: dict = {"model": self.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        args["max_tokens" if self._compat else "max_completion_tokens"] = limit
+        if json_mode:
+            args["response_format"] = {"type": "json_object"}
+        if self._extra_body:
+            args["extra_body"] = self._extra_body
+        return self._client.chat.completions.create(**args)
 
     def complete(self, system: str, user: str, max_tokens: int = 2000) -> Completion:
+        openai = self._openai
         try:
-            response = self._client.chat.completions.create(
-                model=self.model, max_completion_tokens=max_tokens, response_format={"type": "json_object"},
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            )
-        except (self._openai.RateLimitError, self._openai.APITimeoutError, self._openai.APIConnectionError, self._openai.InternalServerError) as error:
+            try:
+                response = self._call(system, user, max_tokens, json_mode=True)
+            except openai.BadRequestError as error:
+                # Not every service or model accepts JSON mode. The prompts ask for JSON anyway, so try once without it.
+                if "response_format" not in str(error) and "json" not in str(error).lower():
+                    raise
+                response = self._call(system, user, max_tokens, json_mode=False)
+        except (openai.RateLimitError, openai.APITimeoutError, openai.APIConnectionError, openai.InternalServerError) as error:
             raise ProviderError(str(error)) from error
-        except (self._openai.AuthenticationError, self._openai.NotFoundError, self._openai.PermissionDeniedError) as error:
-            raise FatalProviderError(str(error)) from error
+        except (openai.AuthenticationError, openai.NotFoundError, openai.PermissionDeniedError, openai.BadRequestError) as error:
+            raise FatalProviderError(f"{PRESETS[self.name].label}: {error}") from error
+        text = (response.choices[0].message.content or "") if response.choices else ""
+        if not text.strip():
+            # An answer cut off while still "thinking" arrives empty. Retrying with the same limit would do the same.
+            raise ProviderError("The model returned no answer, usually because its thinking used up the token limit.")
         usage = response.usage
-        return Completion(text=response.choices[0].message.content or "", usage=Usage(usage.prompt_tokens if usage else 0, usage.completion_tokens if usage else 0), model=self.model, provider=self.name)
+        return Completion(text=text, usage=Usage(usage.prompt_tokens if usage else 0, usage.completion_tokens if usage else 0), model=self.model, provider=self.name)
 
 
 class GoogleProvider:
@@ -193,20 +252,23 @@ class FakeProvider:
 CHALLENGE_DEFAULTS = {"anthropic": "claude-sonnet-5-5", "claude-cli": "claude-sonnet-5-5", "claude": "claude-sonnet-5-5"}
 
 
+PROVIDER_NAMES = ["anthropic", "openai", "kimi", "deepseek", "openai-compatible", "google", "claude-cli", "command"]
+
+
 def default_challenge_model(provider: str) -> str:
     return CHALLENGE_DEFAULTS.get(provider.lower(), "")
 
 
-def make_provider(name: str, model: str = "", command: str = "") -> object:
+def make_provider(name: str, model: str = "", command: str = "", extra_body: dict | None = None, base_url: str = "") -> object:
     name = name.lower()
     if name == "anthropic":
         return AnthropicProvider(model or "claude-sonnet-5-5")
-    if name == "openai":
-        return OpenAIProvider(model or "gpt-5")
+    if name in PRESETS:
+        return OpenAIProvider(name, model, base_url, extra_body)
     if name == "google":
         return GoogleProvider(model or "gemini-2.5-pro")
     if name in {"claude-cli", "claude"}:
         return ClaudeCLIProvider(model)
     if name == "command":
         return CommandProvider(command, model)
-    raise FatalProviderError(f"Unknown provider '{name}'. Choose anthropic, openai, google, claude-cli or command.")
+    raise FatalProviderError(f"Unknown provider '{name}'. Choose one of: anthropic, openai, kimi, deepseek, openai-compatible, google, claude-cli, command.")

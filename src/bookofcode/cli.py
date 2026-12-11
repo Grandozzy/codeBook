@@ -10,7 +10,7 @@ from . import __version__
 from .ai.base import FatalProviderError
 from .ai.cache import Cache
 from .ai.client import AIClient
-from .ai.providers import default_challenge_model, make_provider
+from .ai.providers import PROVIDER_NAMES, default_challenge_model, make_provider
 from .config import Config, load
 from .document import Documenter, Store
 from .extract.common import slugify
@@ -62,11 +62,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
 
 def _ai_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--provider", choices=["anthropic", "openai", "google", "claude-cli", "command"], help="which AI to use (claude-cli uses your Claude login)")
+    parser.add_argument("--provider", choices=PROVIDER_NAMES, help="which AI to use. You bring the key (anthropic, openai, kimi, deepseek, google, or any openai-compatible service); claude-cli uses your Claude login")
     parser.add_argument("--model", help="model name for the provider")
     parser.add_argument("--budget", type=float, help="stop before spending more than this many US dollars")
     parser.add_argument("--workers", type=int, default=0, help="parallel requests (default depends on the provider)")
-    parser.add_argument("--second-opinion", choices=["anthropic", "openai", "google", "claude-cli", "command"], help="grade a second time with another provider and flag disagreements")
+    parser.add_argument("--second-opinion", choices=PROVIDER_NAMES, help="grade a second time with another provider and flag disagreements")
     parser.add_argument("--feature", action="append", default=[], help="only document this chapter (its folder name, e.g. client-matches); repeat for several")
     parser.add_argument("--out", default="book", help="output folder (default: ./book)")
 
@@ -94,24 +94,30 @@ def _apply_ai(config: Config, args: argparse.Namespace) -> None:
         config.ai.second_opinion = args.second_opinion
 
 
+def _prices(config: Config) -> dict[str, tuple[float, float]] | None:
+    return {name: (float(v[0]), float(v[1])) for name, v in config.ai.pricing.items()} or None
+
+
 def _client(config: Config, root: Path, provider_name: str, state: str | None = None) -> AIClient:
-    provider = make_provider(provider_name, config.ai.model if provider_name == config.ai.provider else "", config.ai.command)
+    provider = make_provider(provider_name, config.ai.model if provider_name == config.ai.provider else "", config.ai.command, config.ai.extra_body or None, config.ai.base_url)
     cache = Cache(state_dir(root, state) / "cache.db")
-    return AIClient(provider, cache, config.ai.budget_usd, version=PROMPT_VERSION)  # type: ignore[arg-type]
+    return AIClient(provider, cache, config.ai.budget_usd, _prices(config), PROMPT_VERSION)  # type: ignore[arg-type]
 
 
 def _challenger(config: Config, root: Path, client: AIClient, state: str | None) -> AIClient | None:
     """A stronger model to challenge findings, from the same provider. None means the grader checks its own work."""
     if not config.ai.verify_findings:
         return None
-    model = config.ai.challenge_model or default_challenge_model(config.ai.provider)
-    if not model or model == client.provider.model:
+    name = config.ai.challenge_provider or config.ai.provider
+    model = config.ai.challenge_model or (default_challenge_model(name) if name == config.ai.provider else "")
+    if name == config.ai.provider and (not model or model == client.provider.model):
         return None
     try:
-        provider = make_provider(config.ai.provider, model, config.ai.command)
-    except FatalProviderError:
+        provider = make_provider(name, model, config.ai.command, config.ai.extra_body or None, config.ai.base_url)
+    except FatalProviderError as error:
+        print(f"note: findings will not be challenged by a separate model ({error})", file=sys.stderr)
         return None
-    return AIClient(provider, Cache(state_dir(root, state) / "cache.db"), config.ai.budget_usd, version=PROMPT_VERSION)  # type: ignore[arg-type]
+    return AIClient(provider, Cache(state_dir(root, state) / "cache.db"), config.ai.budget_usd, _prices(config), PROMPT_VERSION)  # type: ignore[arg-type]
 
 
 def _print_estimate(est, provider_name: str, model: str) -> None:

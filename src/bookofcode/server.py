@@ -28,8 +28,11 @@ from .scan import Scan, run_scan
 
 PROVIDERS = [
     ("claude-cli", "Claude login (no key, slower)"),
-    ("anthropic", "Anthropic API (key)"),
-    ("openai", "OpenAI API (key)"),
+    ("anthropic", "Anthropic API (your key)"),
+    ("openai", "OpenAI API (your key)"),
+    ("kimi", "Kimi K2.6, Moonshot (your key)"),
+    ("deepseek", "DeepSeek V4 Pro (your key)"),
+    ("openai-compatible", "Other OpenAI-style service (your key + address)"),
     ("google", "Google Gemini API (key)"),
     ("command", "Another command (set in bookofcode.toml)"),
 ]
@@ -76,8 +79,9 @@ class App:
         key = f"{provider}:{model}:{budget}"
         if key not in self.clients:
             self.config.ai.command = self.config.ai.command
-            instance = make_provider(provider, model, self.config.ai.command)
-            self.clients[key] = AIClient(instance, Cache(self.state / "cache.db"), budget, version=PROMPT_VERSION)  # type: ignore[arg-type]
+            instance = make_provider(provider, model, self.config.ai.command, self.config.ai.extra_body or None, self.config.ai.base_url)
+            prices = {n: (float(v[0]), float(v[1])) for n, v in self.config.ai.pricing.items()} or None
+            self.clients[key] = AIClient(instance, Cache(self.state / "cache.db"), budget, prices, PROMPT_VERSION)  # type: ignore[arg-type]
         return self.clients[key]
 
     def running(self) -> bool:

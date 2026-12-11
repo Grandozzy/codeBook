@@ -1,9 +1,11 @@
 # Book of Code
 
+**You asked an AI to build software. Do you know what it built?** Book of Code reads the project and explains it back to you in plain language, so you can follow what your coding agent wrote without reading the code.
+
 Read any codebase as a book. Point it at a project and it writes **a chapter per feature**, with each function's logic as **plain pseudocode** and an **advisory engineering grade** for each piece: *Under-engineered*, *Best-engineered* or *Over-engineered*, with the reason, a suggestion and recommendations.
 
 - **Free first.** Without any AI it still reads every file, finds every function, measures it, links who calls whom, groups the code into features and writes a navigable book of exact facts.
-- **AI on top, your choice.** Use an API key (Anthropic, OpenAI, Google) or your own signed-in CLI (Claude Code), or any command-line tool. Switch with one flag.
+- **AI on top, your choice, your key.** Use your own API key with Anthropic, OpenAI, **Kimi K2.6**, **DeepSeek V4 Pro**, Google, or any OpenAI-style service (OpenRouter, Together, a local server); or your own signed-in CLI (Claude Code); or any command-line tool. Switch with one flag. Keys are read from your environment and go only to the service you chose.
 - **One folder out.** A static HTML book (opens from disk, no server) plus the same chapters as Markdown.
 - **Live app, locally.** `bookofcode serve` opens a control panel: pick the AI and a spending cap, watch progress and cost, stop, re-grade one piece, ask a second provider.
 - **Never touches the project it reads.** Cache and progress live in `~/.cache/bookofcode/`.
@@ -32,11 +34,30 @@ Python 3.11 or newer. Nothing else: no Node, no compiler. The code readers ship 
 |---|---|---|---|
 | `--provider claude-cli` | Uses the `claude` command you are already signed in to. No key. | No per-token bill, nothing to set up. | One request at a time or two, slower; subject to that service's limits and terms for bulk use. |
 | `--provider anthropic` | `ANTHROPIC_API_KEY` | Fast, parallel. | Costs per token: run `estimate` first and set `--budget`. |
-| `--provider openai` | `OPENAI_API_KEY` (and optional `OPENAI_BASE_URL`, e.g. OpenRouter) | Any OpenAI-compatible service. | Same. |
+| `--provider openai` | `OPENAI_API_KEY` | OpenAI models. | Same. |
+| `--provider kimi` | `MOONSHOT_API_KEY` (or `KIMI_API_KEY`). Default model `kimi-k2.6`. | An open-weights model at a low price. | Keys are regional: a key from `platform.moonshot.cn` needs `MOONSHOT_BASE_URL=https://api.moonshot.cn/v1`. |
+| `--provider deepseek` | `DEEPSEEK_API_KEY`. Default model `deepseek-v4-pro`. | Open-weights, low price. | Same. |
+| `--provider openai-compatible` | `OPENAI_API_KEY` + `OPENAI_BASE_URL`, and `--model` | OpenRouter, Together, Novita, a local server, any host of these models. | You choose the model name that host uses. |
 | `--provider google` | `GEMINI_API_KEY` | Gemini models. | Same. |
 | `--provider command` | `command = "your-tool"` in `bookofcode.toml`; it reads the prompt on stdin and prints the answer | Any other CLI or a local model. | You own the quality. |
 
 `--second-opinion <provider>` grades each piece a second time with another AI and flags disagreements.
+
+**Keys.** Put the key in your environment (`export DEEPSEEK_API_KEY=...`), never in `bookofcode.toml` or a file you commit. Book of Code never writes a key to disk, never prints one, and sends it only to the address of the service you chose. The cost estimates for Kimi and DeepSeek are list-price guesses that differ by host, so check your provider's page and set the real figures:
+
+```toml
+[ai.pricing]            # US dollars per million tokens: [input, output]
+"deepseek-v4-pro" = [1.32, 3.96]
+```
+
+**Thinking models.** Kimi and DeepSeek models can spend tokens "thinking" before they answer, and that counts against the limit, so Book of Code gives these services four times the room and treats an empty answer as a retryable error. If your model has a switch for it, pass it through:
+
+```toml
+[ai.extra_body]
+thinking = { type = "disabled" }   # only if your model supports it
+```
+
+**Challenge with a stronger model.** Findings are challenged by a second pass; with a cheap model that pass is weaker. If you have a stronger model on another service, use it for the challenge: `challenge_provider = "anthropic"` (and `challenge_model`) under `[ai]`.
 
 Your code is sent to the provider you choose. `run` tells you so and asks first. `.env` files, keys, lockfiles and binaries are never read.
 

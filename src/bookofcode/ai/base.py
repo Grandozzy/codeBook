@@ -43,7 +43,8 @@ class Provider(Protocol):
     def complete(self, system: str, user: str, max_tokens: int = 2000) -> Completion: ...
 
 
-# Approximate list prices in US dollars per million tokens: (input, output). Overridable in bookofcode.toml.
+# Approximate list prices in US dollars per million tokens: (input, output). They differ by provider and change, so treat
+# estimates as a guide and set the real figures under [ai.pricing] in bookofcode.toml.
 PRICES: dict[str, tuple[float, float]] = {
     "claude-haiku": (1.0, 5.0),
     "claude-sonnet": (3.0, 15.0),
@@ -52,6 +53,8 @@ PRICES: dict[str, tuple[float, float]] = {
     "gpt-4o-mini": (0.15, 0.6),
     "gpt-4o": (2.5, 10.0),
     "gpt-5": (1.25, 10.0),
+    "kimi-k2": (0.95, 4.0),
+    "deepseek-v4-pro": (1.32, 3.96),
     "gemini-2.5-flash": (0.3, 2.5),
     "gemini-2.5-pro": (1.25, 10.0),
 }

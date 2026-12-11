@@ -18,7 +18,7 @@ from tests.test_ai import fake_answer
 
 @pytest.fixture
 def live(ts_project: Path, tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(srv, "make_provider", lambda name, model="", command="": FakeProvider(fake_answer))
+    monkeypatch.setattr(srv, "make_provider", lambda *a, **k: FakeProvider(fake_answer))
     app = srv.App(ts_project, Config(), tmp_path / "book", tmp_path / "state")
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), srv.handler_for(app, 0))
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -94,7 +94,7 @@ def test_only_one_run_at_a_time_and_stop_works(live, monkeypatch):
             gate.wait(5)
             return super().complete(system, user, max_tokens)
 
-    monkeypatch.setattr(srv, "make_provider", lambda name, model="", command="": Slow(fake_answer))
+    monkeypatch.setattr(srv, "make_provider", lambda *a, **k: Slow(fake_answer))
     assert call(base, "/api/run", {"provider": "fake", "workers": 1}, token=app.token)[1] == {"started": True}
     assert "already" in call(base, "/api/run", {"provider": "fake"}, token=app.token)[1]["error"]
     assert call(base, "/api/cancel", {}, token=app.token)[1] == {"cancelled": True}
@@ -108,7 +108,7 @@ def test_regrade_one_unit_and_a_missing_key_is_reported(live, monkeypatch):
     assert call(base, "/api/regrade", {"unit": unit, "provider": "fake"}, token=app.token)[1]["grade"] == "BEST"
     assert "Unknown" in call(base, "/api/regrade", {"unit": "nope"}, token=app.token)[1]["error"]
 
-    def boom(name, model="", command=""):
+    def boom(*a, **k):
         from bookofcode.ai.base import FatalProviderError
 
         raise FatalProviderError("Set ANTHROPIC_API_KEY")

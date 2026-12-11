@@ -1,0 +1,99 @@
+# Book of Code
+
+Read any codebase as a book. Point it at a project and it writes **a chapter per feature**, with each function's logic as **plain pseudocode** and an **advisory engineering grade** for each piece: *Under-engineered*, *Best-engineered* or *Over-engineered*, with the reason, a suggestion and recommendations.
+
+- **Free first.** Without any AI it still reads every file, finds every function, measures it, links who calls whom, groups the code into features and writes a navigable book of exact facts.
+- **AI on top, your choice.** Use an API key (Anthropic, OpenAI, Google) or your own signed-in CLI (Claude Code), or any command-line tool. Switch with one flag.
+- **One folder out.** A static HTML book (opens from disk, no server) plus the same chapters as Markdown.
+- **Live app, locally.** `bookofcode serve` opens a control panel: pick the AI and a spending cap, watch progress and cost, stop, re-grade one piece, ask a second provider.
+- **Never touches the project it reads.** Cache and progress live in `~/.cache/bookofcode/`.
+
+```
+bookofcode scan .                      # what is here (free)
+bookofcode book . --out book           # the book from the code alone (free)
+bookofcode estimate . --provider claude-cli
+bookofcode run . --provider anthropic --budget 10 --out book
+bookofcode serve .                     # the live local app
+bookofcode export . --out book         # rebuild the book from what is already generated, no AI
+```
+
+## Install
+
+```
+pipx install bookofcode                  # or: uvx bookofcode ...
+pipx install "bookofcode[anthropic]"     # add an API provider: [anthropic] [openai] [google] [all]
+```
+
+Python 3.11 or newer. Nothing else: no Node, no compiler. The code readers ship as wheels.
+
+## Choosing how the AI is reached
+
+| Mode | How | Good for | Watch out for |
+|---|---|---|---|
+| `--provider claude-cli` | Uses the `claude` command you are already signed in to. No key. | No per-token bill, nothing to set up. | One request at a time or two, slower; subject to that service's limits and terms for bulk use. |
+| `--provider anthropic` | `ANTHROPIC_API_KEY` | Fast, parallel. | Costs per token: run `estimate` first and set `--budget`. |
+| `--provider openai` | `OPENAI_API_KEY` (and optional `OPENAI_BASE_URL`, e.g. OpenRouter) | Any OpenAI-compatible service. | Same. |
+| `--provider google` | `GEMINI_API_KEY` | Gemini models. | Same. |
+| `--provider command` | `command = "your-tool"` in `bookofcode.toml`; it reads the prompt on stdin and prints the answer | Any other CLI or a local model. | You own the quality. |
+
+`--second-opinion <provider>` grades each piece a second time with another AI and flags disagreements.
+
+Your code is sent to the provider you choose. `run` tells you so and asks first. `.env` files, keys, lockfiles and binaries are never read.
+
+## What you get
+
+A **book**: Parts, then a **chapter per feature** (a feature that spans web, server and phone folders is one chapter), then **sections per flow** (an entry point and the things it uses, for example *Fetch projects → Fetch executives → Match*), then each piece of code with:
+
+- what it is for, and **pseudocode** (checked against the parser: every call the code makes must appear, or the page says so)
+- the **grade**, the reason with **cited lines** (the citations are verified to exist), a **suggestion** and **recommendations**, and the ways to do it that were weighed
+- exact **measurements** (lines, complexity, nesting), what it calls, what uses it, which tests cover it
+
+Plus a contents tree, search, grade filters, previous/next, a print stylesheet and a "changes since last run" page.
+
+### How grading works (and what it is not)
+
+For each piece, the AI must first state the **intent**, list **two or three viable ways** to build it with their algorithmic cost and trade-offs, choose the **most logical one at the real scale**, compare the actual code to it, and only then grade. *Best-engineered* is the default for sound code; *Under* needs a concrete failure, *Over* needs the named unnecessary structure and the simpler version. Grades are **advisory**: an AI's judgement, shown with its evidence and confidence, not a verdict. Low-confidence and disagreeing grades are flagged, never hidden.
+
+## How features are found
+
+Conventions first (`features/<name>`, `modules/`, `services/`, `handlers/`, `routes/`, `pages/`, `packages/`, `apps/<app>/...`, `prisma/`), merging plural and singular names. Anything else is grouped by top-level folder. Override or extend in `bookofcode.toml`:
+
+```toml
+[project]
+title = "My product"
+exclude = ["**/generated/**"]
+
+[features.alias]
+billing = "payments"        # fold one chapter into another
+
+[[features.rule]]
+pattern = '^lib/(?P<feature>[^/]+)/'
+area = "server"
+
+[ai]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+budget_usd = 15
+```
+
+Languages read with full syntax trees: TypeScript, TSX, JavaScript, Python. Also read: SQL, Prisma, Markdown (as chapter summaries), JSON/YAML/TOML (as configuration). Anything else is read in plain chunks so nothing is silently dropped. A few unusual constructs can make the TypeScript reader recover from an error; those pages say so.
+
+## Publishing
+
+`bookofcode export` writes plain files. Open `book/index.html`, zip it, or host it anywhere static. **The book is a map of your code's logic, so keep it as private as the code.** `bookofcode publish --target surge` refuses unless you pass `--i-understand-this-is-public`, because surge.sh sites are public. Hosts that only serve files cannot run the analysis: generate locally, publish the result.
+
+## Cost and time (measured, not promised)
+
+Run `estimate` first; it sends nothing. As a guide, a 2,000-file TypeScript product (about 200,000 lines) comes to roughly 6,000 AI requests and 7 to 8 million tokens in, because grading re-sends the code. Unchanged code is cached and never sent again, so re-runs are close to free. Trivial code (types, constants, one-line wrappers, tests, translation tables) is documented from the parser's facts without any AI.
+
+In login mode with Claude, extended thinking is turned off for these calls: it made each request about 14 times slower and costlier with no better answer.
+
+## Development
+
+```
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pytest && ruff check . && mypy src
+```
+
+MIT licensed.

@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from bookofcode.ai.base import FatalProviderError, ProviderError
+from bookofcode.ai.cache import Cache
+from bookofcode.ai.client import AIClient, extract_json
+from bookofcode.ai.providers import FakeProvider
+from bookofcode.config import AIConfig, Config
+from bookofcode.document import Documenter, Store
+from bookofcode.render import render_book
+from bookofcode.scan import run_scan
+from bookofcode.schemas import Pseudocode
+
+
+def fake_answer(system: str, user: str, *, skip_calls: bool = False, grade: str = "BEST", cite: int | None = None) -> str:
+    if "plain-language pseudocode" in system:
+        calls = re.search(r"calls \(all, exact\): (.*)", user).group(1)
+        names = [] if skip_calls or calls == "none" else [c.strip() for c in calls.split(",")]
+        steps = [{"indent": 0, "text": f"CALL `{n}`"} for n in names] or [{"indent": 0, "text": "RETURN a value"}]
+        return json.dumps({"purpose": "Does a thing.", "steps": steps, "notes": []})
+    if "senior engineer" in system:
+        start = int(re.search(r"\(lines (\d+)-(\d+)\)", user).group(1))
+        line = cite if cite is not None else start
+        shown = re.search(rf"^\s*{line} \| (.*)$", user, re.M)
+        quote = shown.group(1).strip()[:40] if shown else "nothing"
+        evidence = [] if grade == "BEST" else [{"lines": [line, line], "quote": quote, "note": "see here"}]
+        return json.dumps({
+            "intent": "Do the thing.", "alternatives": [{"approach": "loop", "cost": "O(n)", "tradeoff": "simple"}], "chosen": "loop",
+            "grade": grade, "reason": "Because.", "evidence": evidence, "suggestion": "No change needed." if grade == "BEST" else "Do better.",
+            "recommendations": [], "confidence": "high",
+        })
+    return json.dumps({"summary": "A feature.", "strengths": ["simple"], "concerns": [], "flow_titles": {}})
+
+
+def make(scan, tmp_path, answer=fake_answer, budget=0.0, cfg=None):
+    provider = FakeProvider(answer)
+    client = AIClient(provider, Cache(tmp_path / "cache.db"), budget, sleep=lambda _s: None)
+    return provider, client, Documenter(scan, cfg or AIConfig(provider="fake"), client, Store(tmp_path / "store"))
+
+
+@pytest.fixture
+def scan(ts_project):
+    return run_scan(ts_project, Config())
+
+
+def test_extract_json_handles_fences_and_sentences():
+    assert extract_json('```json\n{"a": 1}\n```') == {"a": 1}
+    assert extract_json('Sure! {"a": 2} hope that helps') == {"a": 2}
+    with pytest.raises(ValueError):
+        extract_json("no json here")
+
+
+def test_second_run_makes_no_ai_calls(scan, tmp_path):
+    provider, client, doc = make(scan, tmp_path)
+    first = doc.run(workers=1)
+    assert first.documented > 0 and first.graded > 0 and provider.calls > 0
+    # a brand new client and a fresh store: only the cache is shared
+    provider2 = FakeProvider(fake_answer)
+    client2 = AIClient(provider2, Cache(tmp_path / "cache.db"), 0.0, sleep=lambda _s: None)
+    doc2 = Documenter(scan, AIConfig(provider="fake"), client2, Store(tmp_path / "fresh-store"))
+    doc2.run(workers=1)
+    assert provider2.calls == 0 and client2.spend.cache_hits > 0
+
+
+def test_resume_skips_units_already_done(scan, tmp_path):
+    provider, _client, doc = make(scan, tmp_path)
+    doc.run(workers=1)
+    # same store, no cache: nothing should be asked again, because the code has not changed
+    client = AIClient(FakeProvider(fake_answer), None, 0.0)
+    again = Documenter(scan, AIConfig(provider="fake"), client, doc.store)
+    result = again.run(workers=1)
+    assert result.documented == 0 and result.graded == 0 and client.provider.calls <= len(scan.book.chapters)  # type: ignore[attr-defined]
+
+
+def test_budget_stops_cleanly_and_can_resume(scan, tmp_path):
+    cfg = AIConfig(provider="fake")
+    _p, client, doc = make(scan, tmp_path, budget=0.0000001, cfg=cfg)
+    result = doc.run(workers=1)
+    assert result.stopped_for == "budget"
+    done = len(doc.store.docs)
+    # raise the cap and go again: it continues, it does not start over
+    provider2, client2, doc2 = make(scan, tmp_path, budget=0.0, cfg=cfg)
+    result2 = doc2.run(workers=1)
+    assert not result2.stopped_for and len(doc2.store.docs) >= done
+
+
+def test_retries_then_succeeds_and_gives_up_on_fatal(tmp_path):
+    attempts = {"n": 0}
+
+    class Flaky(FakeProvider):
+        def complete(self, system, user, max_tokens=2000):
+            attempts["n"] += 1
+            if attempts["n"] < 3:
+                raise ProviderError("rate limited")
+            return super().complete(system, user, max_tokens)
+
+    client = AIClient(Flaky(lambda s, u: '{"purpose": "x", "steps": [{"indent": 0, "text": "RETURN"}]}'), None, sleep=lambda _s: None)
+    answer, _ = client.ask_json("t", "s", "u", Pseudocode)
+    assert answer.purpose == "x" and attempts["n"] == 3
+
+    class Dead(FakeProvider):
+        def complete(self, *a, **k):
+            raise ProviderError("down")
+
+    with pytest.raises(FatalProviderError):
+        AIClient(Dead(lambda s, u: ""), None, sleep=lambda _s: None).ask("t", "s", "u")
+
+
+def test_malformed_answer_is_repaired_once(tmp_path):
+    replies = iter(["not json at all", '{"purpose": "ok", "steps": [{"indent": 0, "text": "RETURN"}]}'])
+    client = AIClient(FakeProvider(lambda s, u: next(replies)), None, sleep=lambda _s: None)
+    answer, _ = client.ask_json("t", "s", "u", Pseudocode)
+    assert answer.purpose == "ok"
+
+
+def test_pseudocode_must_mention_every_call_or_is_flagged(scan, tmp_path):
+    _p, _c, doc = make(scan, tmp_path, answer=lambda s, u: fake_answer(s, u, skip_calls=True))
+    doc.run(workers=1)
+    hook = doc.store.docs["src/features/matches/hooks.ts::useMatches"]
+    assert any("may leave out" in f for f in hook.flags)
+
+    # asked again with the misses named, a good answer clears it
+    seen = {"again": 0}
+
+    def answer(system, user):
+        if "left out" in user:
+            seen["again"] += 1
+            return fake_answer(system, user)
+        return fake_answer(system, user, skip_calls=True)
+
+    scan2 = scan
+    _p2, _c2, doc2 = make(scan2, tmp_path / "b", answer=answer)
+    doc2.run(workers=1)
+    assert seen["again"] > 0
+    assert not any("may leave out" in f for f in doc2.store.docs["src/features/matches/hooks.ts::useMatches"].flags)
+
+
+def test_citations_outside_the_code_are_rejected(scan, tmp_path):
+    _p, _c, doc = make(scan, tmp_path, answer=lambda s, u: fake_answer(s, u, grade="UNDER", cite=9999))
+    doc.run(workers=1)
+    graded = [d for d in doc.store.docs.values() if d.grade]
+    assert graded and all(d.grade.confidence == "low" for d in graded)
+    assert all(any("could not be tied" in f for f in d.flags) for d in graded)
+
+
+def test_a_quote_that_is_not_on_the_cited_lines_is_dropped(scan, tmp_path):
+    """A claim with real line numbers but invented support: the AI said a call was made twice, and the code shows it is not."""
+
+    def answer(system, user):
+        data = json.loads(fake_answer(system, user, grade="UNDER")) if "senior engineer" in system else None
+        if data is None:
+            return fake_answer(system, user)
+        data["evidence"] = [{"lines": data["evidence"][0]["lines"], "quote": "this code does not exist anywhere", "note": "called twice"}]
+        return json.dumps(data)
+
+    _p, _c, doc = make(scan, tmp_path, answer=answer)
+    doc.run(workers=1)
+    graded = [d for d in doc.store.docs.values() if d.grade]
+    assert graded and all(not d.grade.evidence and d.grade.confidence == "low" for d in graded)
+    assert all(any("was not found" in f for f in d.flags) for d in graded)
+
+
+def test_quotes_match_ignoring_whitespace_only(scan):
+    from bookofcode.ai.stages import quote_is_real
+
+    unit = scan.units["src/features/matches/lib/score.ts::scoreMatch"]
+    line = unit.start_line + 1  # the `if (needs.length === 0) return 0;` line
+    assert quote_is_real(unit, [line], "if (needs.length===0)   return 0")
+    assert not quote_is_real(unit, [line], "hits += 1")  # real code, but not on that line
+    assert not quote_is_real(unit, [line], "")
+    assert not quote_is_real(unit, [], "return 0")
+
+
+def test_valid_citations_are_kept(scan, tmp_path):
+    _p, _c, doc = make(scan, tmp_path, answer=lambda s, u: fake_answer(s, u, grade="OVER"))
+    doc.run(workers=1)
+    graded = [d for d in doc.store.docs.values() if d.grade]
+    assert graded and all(d.grade.evidence and d.grade.confidence == "high" for d in graded)
+
+
+def test_second_opinion_disagreement_is_flagged(scan, tmp_path):
+    first = FakeProvider(lambda s, u: fake_answer(s, u, grade="BEST"))
+    second = FakeProvider(lambda s, u: fake_answer(s, u, grade="OVER"), model="fake-2")
+    second.name = "fake-b"
+    store = Store(tmp_path / "store")
+    doc = Documenter(scan, AIConfig(provider="fake"), AIClient(first, None), store, AIClient(second, None))
+    doc.run(workers=1)
+    flagged = [d for d in store.docs.values() if d.grade and d.second_opinion]
+    assert flagged and all(any("second opinion" in f for f in d.flags) for d in flagged)
+
+
+def test_estimate_asks_nothing_and_counts_work(scan, tmp_path):
+    provider, _c, doc = make(scan, tmp_path)
+    est = doc.estimate("claude-haiku-4-5")
+    assert provider.calls == 0 and est.pseudocode_calls > 0 and est.cost_usd > 0 and est.skipped_trivial > 0
+
+
+def test_trivial_units_never_reach_the_ai(scan, tmp_path):
+    seen: list[str] = []
+
+    def answer(system, user):
+        seen.append(user)
+        return fake_answer(system, user)
+
+    _p, _c, doc = make(scan, tmp_path, answer=answer)
+    doc.run(workers=1)
+    assert not any("MIN_SCORE =" in u and "kind: constant" in u for u in seen)
+    assert doc.store.docs["src/features/matches/lib/score.ts::Row"].origin == "template"
+
+
+def test_book_shows_grades_pseudocode_and_markdown(scan, tmp_path):
+    _p, _c, doc = make(scan, tmp_path, answer=lambda s, u: fake_answer(s, u, grade="OVER"))
+    doc.run(workers=1)
+    out = tmp_path / "book"
+    render_book(scan, doc.store.docs, out, doc.store.chapters)
+    html = (out / "matches.html").read_text()
+    assert "Over-engineered" in html and "CALL" in html and "advisory" in html and "A feature." in html
+    assert "http://" not in html.replace("http://www.w3.org", "") and "https://" not in html  # opens offline, no external files
+    md = (out / "markdown" / "matches.md").read_text()
+    assert "**Over-engineered**" in md and "```text" in md
+    assert "window.BOOK_INDEX" in (out / "assets" / "index.js").read_text()
+
+
+def test_book_without_ai_is_honest_about_it(scan, tmp_path):
+    out = tmp_path / "book"
+    render_book(scan, {}, out)
+    html = (out / "matches.html").read_text()
+    assert "Outline of facts (no AI)" in html and "Over-engineered" not in html

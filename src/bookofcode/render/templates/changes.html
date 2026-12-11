@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Changes since the last run</h1>
+<p class="sub">Pieces of code whose grade is different from the previous run: because the code changed, or because the AI judged it differently.</p>
+<table class="changes"><thead><tr><th>Piece</th><th>Before</th><th>Now</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{% if r.href %}<a href="{{ r.href }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}<br><small>{{ r.chapter }}</small></td><td>{{ r.before }}</td><td>{{ r.after }}</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

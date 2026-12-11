@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run · {{TITLE}}</title><link rel="stylesheet" href="assets/book.css">
+<style>.panel{max-width:760px}.row{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;align-items:end}label{font:14px system-ui}
+select,input[type=number],input[type=text]{padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.features{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px}
+button.primary{padding:10px 18px;border-radius:8px;border:0;background:var(--ink);color:var(--bg);font:600 15px system-ui;cursor:pointer}button.sec{padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:14px system-ui;cursor:pointer}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--best);transition:width .3s}
+.meter{display:flex;flex-wrap:wrap;gap:20px;font:14px system-ui;margin:10px 0}.log{font:13px ui-monospace,monospace;color:var(--mute);white-space:pre-wrap;min-height:60px}
+.est{font:14px system-ui;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:10px 0}.err{color:var(--under)}</style></head>
+<body data-token="{{TOKEN}}"><main class="panel">
+<p><a href="index.html">← The book</a></p>
+<h1>Run the book</h1>
+<p class="sub">Pick how the AI is reached, what to cover and a spending cap. Your code is sent to the provider you choose. Nothing leaves this computer otherwise.</p>
+<div class="row">
+  <label>AI<br><select id="provider">{{PROVIDERS}}</select></label>
+  <label>Model (optional)<br><input id="model" type="text" placeholder="provider default"></label>
+  <label>Spending cap, US$ (0 = none)<br><input id="budget" type="number" min="0" step="0.5" value="5"></label>
+  <label>Parallel requests<br><input id="workers" type="number" min="0" max="32" value="0"></label>
+</div>
+<details><summary>Only some chapters (leave all unticked to cover everything)</summary><div class="features" id="features">{{CHAPTERS}}</div></details>
+<div class="row"><button class="sec" id="estimate">Estimate</button><button class="primary" id="start">Start</button><button class="sec" id="stop">Stop</button></div>
+<div class="est" id="est" hidden></div>
+<div class="bar"><i id="bar"></i></div>
+<div class="meter"><span id="stage">Idle</span><span id="count"></span><span id="cost"></span><span id="cache"></span></div>
+<div class="meter" id="grades"></div>
+<div class="log" id="log"></div>
+</main><script src="assets/live.js"></script></body></html>

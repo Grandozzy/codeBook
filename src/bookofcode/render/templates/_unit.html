@@ -1,0 +1,43 @@
+{% macro unit_card(u) %}
+<article class="unit" id="{{ u.anchor }}" data-grade="{{ u.grade.code if u.grade else 'NONE' }}" data-area="{{ u.area }}" data-confidence="{{ u.grade.confidence if u.grade else '' }}">
+  <header>
+    <h4><a class="anchor" href="#{{ u.anchor }}">#</a> {{ u.name }}</h4>
+    <span class="kind">{{ u.kind }}</span>
+    {% if u.grade %}<span class="badge {{ u.grade.cls }}">{{ u.grade.label }}</span>{% endif %}
+    {% if u.second %}<span class="badge second {{ 'agree' if u.second.agrees else 'differ' }}" title="{{ u.second.reason }}">second opinion: {{ u.second.label }}</span>{% endif %}
+    {% if u.high_complexity %}<span class="badge warn">complex</span>{% endif %}
+    {% if live and u.kind not in ["type","constant","model","sql","chunk","test","class"] %}<button class="regrade sec" data-unit="{{ u.id }}" title="Ask again, ignoring earlier answers">Re-grade</button>{% if u.grade %}<button class="regrade sec" data-unit="{{ u.id }}" data-second="1" title="Ask the chosen provider for a second opinion">Second opinion</button>{% endif %}{% endif %}
+  </header>
+  <p class="where">{{ u.path }}:{{ u.lines }}{% if u.signature %} · <code>{{ u.signature }}</code>{% endif %}</p>
+  <p class="purpose">{{ u.purpose }}</p>
+  {% if u.pseudocode %}
+  <details open class="pseudo"><summary>{{ u.origin_label }}</summary><pre>{{ u.pseudocode }}</pre>
+    {% for n in u.notes %}<p class="note">{{ n }}</p>{% endfor %}
+  </details>
+  {% endif %}
+  {% if u.grade %}
+  <section class="grade {{ u.grade.cls }}">
+    <h5>{{ u.grade.label }} <small>· advisory · confidence {{ u.grade.confidence }}</small></h5>
+    {% if u.grade.intent %}<p><b>What it is for.</b> {{ u.grade.intent }}</p>{% endif %}
+    {% if u.grade.alternatives %}
+    <details><summary>Ways to do it considered</summary>
+      <ul>{% for a in u.grade.alternatives %}<li><b>{{ a.approach }}</b>{% if a.cost %} · <em>{{ a.cost }}</em>{% endif %}{% if a.tradeoff %}: {{ a.tradeoff }}{% endif %}</li>{% endfor %}</ul>
+      {% if u.grade.chosen %}<p><b>Most logical here:</b> {{ u.grade.chosen }}</p>{% endif %}
+    </details>
+    {% endif %}
+    {% if u.grade.checked %}<p><b>What was checked.</b> {{ u.grade.checked|join(" · ") }}</p>{% endif %}
+    <p><b>Why.</b> {{ u.grade.reason }}</p>
+    {% for e in u.grade.evidence %}<p class="evidence">{% if e.lines %}lines {{ e.lines|join('–') }}: {% endif %}{{ e.note }}{% if e.code %}<pre>{{ e.code }}</pre>{% endif %}</p>{% endfor %}
+    {% if u.grade.suggestion %}<p><b>Suggestion.</b> {{ u.grade.suggestion }}</p>{% endif %}
+    {% if u.grade.recommendations %}<p><b>Recommendations.</b></p><ol>{% for r in u.grade.recommendations %}<li>{{ r }}</li>{% endfor %}</ol>{% endif %}
+    {% for f in u.flags %}<p class="flag">⚠ {{ f }}</p>{% endfor %}
+  </section>
+  {% endif %}
+  <footer>
+    <span class="metrics">{{ u.metrics }}</span>
+    {% if u.calls %}<span>Calls: {% for c in u.calls %}<a href="{{ c.href }}">{{ c.name }}</a>{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
+    {% if u.callers %}<span>Used by: {% for c in u.callers %}<a href="{{ c.href }}">{{ c.name }}</a>{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
+    {% if u.tested_by %}<span>Tested in: {{ u.tested_by|join(', ') }}</span>{% endif %}
+  </footer>
+</article>
+{% endmacro %}

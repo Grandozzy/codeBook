@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page_title }} · {{ book_title }}</title>
+<link rel="stylesheet" href="assets/book.css">
+{% if live %}<meta name="boc-token" content="{{ token }}">{% endif %}
+</head>
+<body{% if live %} data-live="1"{% endif %}>
+<div class="layout">
+  <nav class="toc" aria-label="Contents">
+    <a class="brand" href="index.html">{{ book_title }}</a>
+    {% if live %}<p class="livebar"><a href="live.html">▶ Run or re-run</a>{% if has_changes %} · <a href="changes.html">Changes since last run</a>{% endif %}</p>{% endif %}
+    <div class="search"><input id="q" type="search" placeholder="Search functions, features…" aria-label="Search"><ul id="results" hidden></ul></div>
+    {% for part in toc %}
+      <p class="part">{{ part.name }}</p>
+      <ul>
+      {% for c in part.chapters %}
+        <li><a href="{{ c.slug }}.html"{% if c.slug == current %} aria-current="page"{% endif %}>{{ c.title }}</a>
+          {% if c.tally.UNDER or c.tally.OVER %}<span class="dots" title="under / over">{% if c.tally.UNDER %}<i class="d under">{{ c.tally.UNDER }}</i>{% endif %}{% if c.tally.OVER %}<i class="d over">{{ c.tally.OVER }}</i>{% endif %}</span>{% endif %}</li>
+      {% endfor %}
+      </ul>
+    {% endfor %}
+  </nav>
+  <main>
+    {% block body %}{% endblock %}
+  </main>
+</div>
+<script src="assets/index.js"></script>
+<script src="assets/book.js"></script>
+{% if live %}<script src="assets/live.js"></script>{% endif %}
+</body>
+</html>

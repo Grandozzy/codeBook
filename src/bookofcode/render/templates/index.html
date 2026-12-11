@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block body %}
+<header class="cover">
+  <h1>{{ book_title }}</h1>
+  <p class="sub">A reader's guide to the code: what it does, in plain steps, and an honest engineering grade for each piece.</p>
+  <ul class="facts">
+    <li><b>{{ stats.chapters }}</b> chapters</li><li><b>{{ stats.units }}</b> pieces of code</li><li><b>{{ stats.files }}</b> files</li><li><b>{{ "{:,}".format(stats.loc) }}</b> lines</li>
+  </ul>
+  <p class="advisory">Grades come from an AI reading the code. They are advice to weigh, not a verdict. Where no grade is shown, the book states facts read directly from the code.</p>
+  {% if totals.graded %}
+  <div class="filters" role="group" aria-label="Filter by grade">
+    <button data-filter="ALL" class="on">All</button>
+    <button data-filter="UNDER" class="under">Under-engineered ({{ totals.UNDER }})</button>
+    <button data-filter="BEST" class="best">Best-engineered ({{ totals.BEST }})</button>
+    <button data-filter="OVER" class="over">Over-engineered ({{ totals.OVER }})</button>
+  </div>
+  {% endif %}
+</header>
+{% for part in toc %}
+<section class="part-block">
+  <h2>{{ part.name }}</h2>
+  <ol class="chapters">
+  {% for c in part.chapters %}
+    <li><a href="{{ c.slug }}.html">{{ c.title }}</a>
+      <span class="meta">{{ c.areas|join(' · ') }} · {{ c.files }} files · {{ "{:,}".format(c.loc) }} lines</span>
+      {% if c.summary %}<span class="blurb">{{ c.summary[:160] }}</span>{% endif %}
+      <span class="tally">{% if c.tally.UNDER %}<i class="d under">{{ c.tally.UNDER }} under</i>{% endif %}{% if c.tally.BEST %}<i class="d best">{{ c.tally.BEST }} best</i>{% endif %}{% if c.tally.OVER %}<i class="d over">{{ c.tally.OVER }} over</i>{% endif %}</span>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+{% endfor %}
+{% endblock %}

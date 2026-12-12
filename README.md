@@ -35,13 +35,15 @@ Python 3.11 or newer. Nothing else: no Node, no compiler. The code readers ship 
 | `--provider claude-cli` | Uses the `claude` command you are already signed in to. No key. | No per-token bill, nothing to set up. | One request at a time or two, slower; subject to that service's limits and terms for bulk use. |
 | `--provider anthropic` | `ANTHROPIC_API_KEY` | Fast, parallel. | Costs per token: run `estimate` first and set `--budget`. |
 | `--provider openai` | `OPENAI_API_KEY` | OpenAI models. | Same. |
-| `--provider kimi` | `MOONSHOT_API_KEY` (or `KIMI_API_KEY`). Default model `kimi-k2.6`. | An open-weights model at a low price. | Keys are regional: a key from `platform.moonshot.cn` needs `MOONSHOT_BASE_URL=https://api.moonshot.cn/v1`. |
-| `--provider deepseek` | `DEEPSEEK_API_KEY`. Default model `deepseek-v4-pro`. | Open-weights, low price. | Same. |
+| `--provider kimi` | `MOONSHOT_API_KEY` (or `KIMI_API_KEY`). Default model `kimi-k2.6`. | An open-weights model at a low price. **Experimental: not yet verified against the live service.** | Keys are regional: a key from `platform.moonshot.cn` needs `MOONSHOT_BASE_URL=https://api.moonshot.cn/v1`. |
+| `--provider deepseek` | `DEEPSEEK_API_KEY`. Default model `deepseek-v4-pro`. | Open-weights, low price. **Verified:** 6 of 6 on the calibration set with `deepseek-v4-pro` (about $0.07). | Same. |
 | `--provider openai-compatible` | `OPENAI_API_KEY` + `OPENAI_BASE_URL`, and `--model` | OpenRouter, Together, Novita, a local server, any host of these models. | You choose the model name that host uses. |
 | `--provider google` | `GEMINI_API_KEY` | Gemini models. | Same. |
 | `--provider command` | `command = "your-tool"` in `bookofcode.toml`; it reads the prompt on stdin and prints the answer | Any other CLI or a local model. | You own the quality. |
 
 `--second-opinion <provider>` grades each piece a second time with another AI and flags disagreements.
+
+**Verification status.** Claude (login mode): 6 of 6, 12 of 12 over repeated runs. DeepSeek V4 Pro: 6 of 6 in one run, by the maintainer, on 2026-12-12. Kimi K2.6: the adapter is unit-tested but has not been run against the live service, so treat it as experimental until someone reports a result. Run `python scripts/calibrate.py --provider <name>` with your own key (about 10 cents) and open an issue with the output, good or bad. The Anthropic, OpenAI and Google API adapters are unit-tested only.
 
 **Keys.** Put the key in your environment (`export DEEPSEEK_API_KEY=...`), never in `bookofcode.toml` or a file you commit. Book of Code never writes a key to disk, never prints one, and sends it only to the address of the service you chose. The cost estimates for Kimi and DeepSeek are list-price guesses that differ by host, so check your provider's page and set the real figures:
 

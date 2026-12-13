@@ -362,3 +362,53 @@ def test_the_no_grade_flag_works_from_the_command_line(ts_project, tmp_path, mon
     shown = capsys.readouterr().out
     assert code == 0 and "grading requests            0" in shown and "graded 0" in shown
     assert not any("senior engineer" in s for s in seen) and "advisory" not in (out / "matches.html").read_text()
+
+
+# ---- Ctrl-C and thinking models ----
+
+
+def test_ctrl_c_stops_cleanly_keeps_what_is_done_and_reports_it(scan, tmp_path):
+    import _thread
+    import threading
+    import time
+
+    def slow(system, user):
+        time.sleep(0.05)
+        return fake_answer(system, user)
+
+    _p, _c, doc = make(scan, tmp_path, answer=slow)
+    timer = threading.Timer(0.12, _thread.interrupt_main)
+    timer.start()
+    result = doc.run(workers=1)  # must return, not raise KeyboardInterrupt
+    timer.cancel()
+    assert result.stopped_for == "interrupted" and result.chapters == 0
+    assert (tmp_path / "store" / "docs.json").exists() and 0 < result.documented < len(doc.targets()) + 1
+
+
+def test_no_thinking_adds_the_switch_only_for_models_that_think_by_default(tmp_path, capsys):
+    from bookofcode import cli
+    from bookofcode.config import Config
+
+    for provider, expected in [("deepseek", {"thinking": {"type": "disabled"}}), ("kimi", {"thinking": {"type": "disabled"}}), ("anthropic", {})]:
+        config = Config()
+        config.ai.provider = provider
+        args = cli.argparse.Namespace(no_thinking=True)
+        cli._apply_thinking(config, args)
+        assert config.ai.extra_body == expected
+    assert "only applies" in capsys.readouterr().err
+    config = Config()
+    config.ai.provider = "deepseek"
+    assert cli._thinks(config)
+    cli._apply_thinking(config, cli.argparse.Namespace(no_thinking=True))
+    assert not cli._thinks(config)
+
+
+def test_the_estimate_warns_when_the_model_thinks(ts_project, tmp_path, monkeypatch, capsys):
+    from bookofcode import cli
+
+    monkeypatch.setattr(cli, "make_provider", lambda *a, **k: FakeProvider(fake_answer))
+    base = ["estimate", str(ts_project), "--provider", "deepseek", "--state", str(tmp_path / "s")]
+    cli.main(base)
+    assert "thinks before it answers" in capsys.readouterr().out
+    cli.main([*base, "--no-thinking"])
+    assert "thinks before it answers" not in capsys.readouterr().out

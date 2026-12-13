@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Ctrl-C now stops cleanly: no traceback, everything finished is saved, the partial book is written, and a rerun carries on without paying twice.
+- `--no-thinking` (Kimi and DeepSeek): switch off the model's thinking before it answers. Both models think by default, the thinking is billed as output, and one real run cost far more than the estimate. Also available on `bookofcode calibrate`, so quality can be checked first. Not yet verified against the live services.
+- The estimate now warns when the model thinks, because its guess is too low in that case.
+
 ## 0.1.2
 
 - `--no-grade` (or `[ai] grade = false`): write the pseudocode and chapters without engineering grades. Run again without it to add grades later; pseudocode already written is not asked for again. A chapter written without grades is rewritten when grades are added, and never lists strengths or concerns it has no basis for.

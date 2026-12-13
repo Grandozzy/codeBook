@@ -255,7 +255,8 @@ class Documenter:
         self._total = len(todo)
         self._emit("start")
         workers = workers or self.config.concurrency or self.client.provider.default_concurrency
-        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        pool = ThreadPoolExecutor(max_workers=max(1, workers))
+        try:
             futures = []
             for index, unit in enumerate(todo):
                 futures.append(pool.submit(self._document, unit, result))
@@ -263,6 +264,12 @@ class Documenter:
                     self.store.save()
             for future in futures:
                 future.result()
+        except KeyboardInterrupt:
+            # Ctrl-C: stop asking for more, let the requests already in flight finish, keep everything done so far.
+            self.cancel.set()
+            result.stopped_for = "interrupted"
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
         self.store.save()
         if not self.cancel.is_set():
             self._chapters(result, chapters)

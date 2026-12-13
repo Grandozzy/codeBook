@@ -53,7 +53,7 @@ Python 3.11 or newer. Nothing else: no Node, no compiler. The code readers ship 
 "deepseek-v4-pro" = [1.32, 3.96]
 ```
 
-**Thinking models.** Kimi and DeepSeek models can spend tokens "thinking" before they answer, and that counts against the limit, so Book of Code gives these services four times the room and treats an empty answer as a retryable error. If your model has a switch for it, pass it through:
+**Thinking models cost more than the estimate.** Kimi and DeepSeek think before they answer by default, the thinking is billed as output, and in a real run of 429 pieces about two thirds of the estimated total had been spent after 40 of them. The estimate warns about this. Keep a `--budget` (the run stops cleanly at the cap and carries on later without paying twice), or switch the thinking off with `--no-thinking`, which the providers document as `"thinking": {"type": "disabled"}`. Check it still grades well first: `bookofcode calibrate --provider deepseek --no-thinking`. Book of Code also gives these services four times the output room and treats an empty answer as a retryable error. For any other switch your model offers, pass it through:
 
 ```toml
 [ai.extra_body]

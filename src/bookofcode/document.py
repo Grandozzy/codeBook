@@ -273,6 +273,7 @@ class Documenter:
             # Ctrl-C: stop asking for more, let the requests already in flight finish, keep everything done so far.
             self.cancel.set()
             result.stopped_for = "interrupted"
+            self._emit("stopping")
         finally:
             pool.shutdown(wait=True, cancel_futures=True)
             for c in clients:

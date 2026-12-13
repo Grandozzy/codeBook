@@ -230,6 +230,8 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def _progress(event: dict) -> None:
+    if event["stage"] == "stopping":
+        print("\n  Stopping: no new requests will start. Waiting for the ones already sent to come back (press Ctrl-C again to stop right now).", file=sys.stderr, flush=True)
     if event["stage"] in {"units", "chapters"} and event["total"]:
         print(f"\r  {event['stage']} {event['done']}/{event['total']} · ${event['cost']:.2f} · {str(event['unit'])[:40]:<40}", end="", file=sys.stderr, flush=True)
 

@@ -434,3 +434,21 @@ def test_after_ctrl_c_no_new_requests_are_started_and_later_regrades_still_work(
     time.sleep(0.3)  # a run that "revives" would keep asking now
     assert provider.calls == calls_when_it_returned < full_calls
     assert client.should_stop() is False  # the stop signal is only for the run
+
+
+def test_the_first_ctrl_c_tells_the_user_it_is_stopping(scan, tmp_path):
+    import _thread
+    import threading
+    import time
+
+    events: list[str] = []
+
+    def slow(system, user):
+        time.sleep(0.05)
+        return fake_answer(system, user)
+
+    provider = FakeProvider(slow)
+    doc = Documenter(scan, AIConfig(provider="fake"), AIClient(provider, None), Store(tmp_path / "s"), progress=lambda e: events.append(e["stage"]))
+    threading.Timer(0.1, _thread.interrupt_main).start()
+    doc.run(workers=2)
+    assert "stopping" in events

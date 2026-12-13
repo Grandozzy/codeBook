@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- The first Ctrl-C now says it is stopping and waiting for requests already sent, instead of staying silent, and that a second Ctrl-C stops at once.
+
 ## 0.1.4
 
 - Ctrl-C and the live app's Stop now start no new AI requests at all, so a run cannot carry on by itself. A second Ctrl-C saves and exits immediately instead of waiting for the last requests.

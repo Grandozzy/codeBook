@@ -23,7 +23,7 @@ bookofcode export . --out book         # rebuild the book from what is already g
 
 ```
 pipx install bookofcode                  # or: uvx bookofcode ...
-pipx install "bookofcode[anthropic]"     # add an API provider: [anthropic] [openai] [google] [all]
+pipx install "bookofcode[anthropic]"     # add an API provider: [anthropic] [google] [all]; OpenAI, Kimi and DeepSeek are included
 ```
 
 Python 3.11 or newer. Nothing else: no Node, no compiler. The code readers ship as wheels.

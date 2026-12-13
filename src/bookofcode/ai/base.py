@@ -26,6 +26,10 @@ class ProviderError(Exception):
     """A call failed in a way worth retrying (rate limit, timeout, overload)."""
 
 
+class Cancelled(Exception):
+    """The run was stopped; no new request is started."""
+
+
 class FatalProviderError(Exception):
     """A call failed in a way retrying cannot fix (no key, no such model, not logged in)."""
 

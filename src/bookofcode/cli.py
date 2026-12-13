@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -204,7 +205,13 @@ def cmd_run(args: argparse.Namespace) -> int:
         except (EOFError, KeyboardInterrupt):
             print("Stopped. Nothing was sent.")
             return 1
-    result = documenter.run(args.workers, only, chapters)
+    try:
+        result = documenter.run(args.workers, only, chapters)
+    except KeyboardInterrupt:
+        # A second Ctrl-C while waiting for the last requests: save and leave now.
+        store.save()
+        print("\nStopped now. Everything finished so far is saved; run the same command again to carry on.", file=sys.stderr)
+        os._exit(130)
     print()
     spend = client.spend
     if challenger:

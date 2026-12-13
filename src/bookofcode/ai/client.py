@@ -7,12 +7,22 @@ import random
 import re
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from .base import BudgetExceeded, Completion, FatalProviderError, Provider, ProviderError, cost_of, estimate_tokens
+from .base import (
+    BudgetExceeded,
+    Cancelled,
+    Completion,
+    FatalProviderError,
+    Provider,
+    ProviderError,
+    cost_of,
+    estimate_tokens,
+)
 from .cache import Cache
 
 T = TypeVar("T", bound=BaseModel)
@@ -52,6 +62,7 @@ class AIClient:
         self.prices = prices
         self.version = version
         self.spend = Spend()
+        self.should_stop: Callable[[], bool] = lambda: False  # set during a run so Stop and Ctrl-C start no new requests
         self._sleep = sleep
 
     def _record(self, completion: Completion) -> None:
@@ -80,6 +91,8 @@ class AIClient:
                 self._record(hit)
                 return hit
         self._check_budget(system, user, max_tokens)
+        if self.should_stop():
+            raise Cancelled("stopped")
         delay = 2.0
         last: Exception | None = None
         for attempt in range(4):
@@ -93,6 +106,8 @@ class AIClient:
                     break
                 self._sleep(delay + random.random())
                 delay *= 2
+                if self.should_stop():
+                    raise Cancelled("stopped") from None
                 continue
             if self.cache:
                 self.cache.put(key, completion)

@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .ai.base import BudgetExceeded, FatalProviderError, ProviderError, estimate_tokens, price_for
+from .ai.base import BudgetExceeded, Cancelled, FatalProviderError, ProviderError, estimate_tokens, price_for
 from .ai.client import AIClient
 from .ai.stages import (
     ChapterAI,
@@ -228,6 +228,8 @@ class Documenter:
                     if doc.second_opinion.grade != grade.grade:
                         doc.flags.append(f"A second opinion ({self.second.provider.name}) graded this {doc.second_opinion.grade.lower()}.")
             self.store.put(unit, doc)
+        except Cancelled:
+            pass  # stopped on purpose; whatever finished before is already stored
         except BudgetExceeded:
             result.stopped_for = "budget"
             self.cancel.set()
@@ -256,6 +258,9 @@ class Documenter:
         self._emit("start")
         workers = workers or self.config.concurrency or self.client.provider.default_concurrency
         pool = ThreadPoolExecutor(max_workers=max(1, workers))
+        clients = [c for c in (self.client, self.second, self.challenger) if c is not None]
+        for c in clients:
+            c.should_stop = self.cancel.is_set
         try:
             futures = []
             for index, unit in enumerate(todo):
@@ -270,6 +275,8 @@ class Documenter:
             result.stopped_for = "interrupted"
         finally:
             pool.shutdown(wait=True, cancel_futures=True)
+            for c in clients:
+                c.should_stop = lambda: False  # later single re-grades from the live app must still work
         self.store.save()
         if not self.cancel.is_set():
             self._chapters(result, chapters)

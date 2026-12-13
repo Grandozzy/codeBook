@@ -412,3 +412,25 @@ def test_the_estimate_warns_when_the_model_thinks(ts_project, tmp_path, monkeypa
     assert "thinks before it answers" in capsys.readouterr().out
     cli.main([*base, "--no-thinking"])
     assert "thinks before it answers" not in capsys.readouterr().out
+
+
+def test_after_ctrl_c_no_new_requests_are_started_and_later_regrades_still_work(scan, tmp_path):
+    import _thread
+    import threading
+    import time
+
+    _p, _c, full = make(scan, tmp_path / "full")
+    full.run(workers=1)
+    full_calls = _p.calls
+
+    def slow(system, user):
+        time.sleep(0.05)
+        return fake_answer(system, user)
+
+    provider, client, doc = make(scan, tmp_path / "cut", answer=slow)
+    threading.Timer(0.12, _thread.interrupt_main).start()
+    doc.run(workers=4)
+    calls_when_it_returned = provider.calls
+    time.sleep(0.3)  # a run that "revives" would keep asking now
+    assert provider.calls == calls_when_it_returned < full_calls
+    assert client.should_stop() is False  # the stop signal is only for the run

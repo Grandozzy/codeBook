@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Ctrl-C and the live app's Stop now start no new AI requests at all, so a run cannot carry on by itself. A second Ctrl-C saves and exits immediately instead of waiting for the last requests.
+
 ## 0.1.3
 
 - Ctrl-C now stops cleanly: no traceback, everything finished is saved, the partial book is written, and a rerun carries on without paying twice.

@@ -452,3 +452,23 @@ def test_the_first_ctrl_c_tells_the_user_it_is_stopping(scan, tmp_path):
     threading.Timer(0.1, _thread.interrupt_main).start()
     doc.run(workers=2)
     assert "stopping" in events
+
+
+def test_an_unreadable_answer_is_not_kept_so_a_rerun_asks_again(tmp_path):
+    from pydantic import BaseModel
+
+    class Thing(BaseModel):
+        a: int
+
+    replies = iter(['{"a": 1,, broken', '{"a": 1,, still broken', '{"a": 7}'])
+    provider = FakeProvider(lambda s, u: next(replies))
+    client = AIClient(provider, Cache(tmp_path / "cache.db"), 0.0, sleep=lambda _s: None)
+    with pytest.raises(ProviderError):
+        client.ask_json("pseudocode", "sys", "user", Thing)  # first answer and the repair are both unreadable
+    assert provider.calls == 2
+    # before the fix, both broken answers sat in the cache and this second try failed again without asking anyone
+    result, _ = client.ask_json("pseudocode", "sys", "user", Thing)
+    assert result.a == 7 and provider.calls == 3
+    # and a good answer is cached as before
+    again, completion = client.ask_json("pseudocode", "sys", "user", Thing)
+    assert again.a == 7 and provider.calls == 3 and completion.cached

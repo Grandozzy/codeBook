@@ -115,15 +115,21 @@ class AIClient:
             return completion
         raise FatalProviderError(f"The AI service kept failing: {last}")
 
+    def _forget(self, stage: str, system: str, user: str) -> None:
+        if self.cache:
+            self.cache.delete(Cache.key(stage, self.version, self.provider.name, self.provider.model, system, user))
+
     def ask_json(self, stage: str, system: str, user: str, model_cls: type[T], max_tokens: int = 2000, fresh: bool = False) -> tuple[T, Completion]:
         """Ask for JSON that fits `model_cls`. One repair attempt, telling the AI what was wrong, then give up."""
         completion = self.ask(stage, system, user, max_tokens, fresh)
         try:
             return model_cls.model_validate(extract_json(completion.text)), completion
         except (ValueError, ValidationError) as error:
+            self._forget(stage, system, user)  # a broken answer must not be served from the cache next time
             repair = f"{user}\n\nYour previous answer could not be used ({str(error)[:300]}). Answer again with ONLY the JSON object, matching the schema exactly."
             second = self.ask(stage + ":repair", system, repair, max_tokens, fresh)
             try:
                 return model_cls.model_validate(extract_json(second.text)), second
             except (ValueError, ValidationError) as final:
+                self._forget(stage + ":repair", system, repair)
                 raise ProviderError(f"The AI returned an answer that did not fit the schema: {str(final)[:200]}") from final

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- Fixed: an AI answer that could not be read (broken JSON) was saved in the cache before it was checked, so every rerun was handed the same broken answer for free and the piece failed forever. A bad answer is now dropped from the cache, so a rerun asks again.
+
 ## 0.1.5
 
 - The first Ctrl-C now says it is stopping and waiting for requests already sent, instead of staying silent, and that a second Ctrl-C stops at once.

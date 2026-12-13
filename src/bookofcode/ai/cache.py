@@ -38,6 +38,11 @@ class Cache:
             self._db.execute("insert or replace into calls values (?,?,?,?,?,?)", (key, completion.text, completion.model, completion.provider, json.dumps(usage), time.time()))
             self._db.commit()
 
+    def delete(self, key: str) -> None:
+        with self._lock:
+            self._db.execute("delete from calls where key=?", (key,))
+            self._db.commit()
+
     def clear(self) -> None:
         with self._lock:
             self._db.execute("delete from calls")

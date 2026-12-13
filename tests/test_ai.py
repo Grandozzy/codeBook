@@ -277,3 +277,88 @@ def test_a_separate_challenger_does_the_challenging_not_the_grader(scan, tmp_pat
     from bookofcode.ai.providers import default_challenge_model
 
     assert default_challenge_model("claude-cli") == "claude-sonnet-5-5" and default_challenge_model("openai") == ""
+
+
+# ---- --no-grade: pseudocode and chapters without grades, and grades can be added later ----
+
+
+def test_no_grade_writes_pseudocode_and_chapters_but_never_asks_for_a_grade(scan, tmp_path):
+    seen: list[str] = []
+
+    def answer(system, user):
+        seen.append(system)
+        return fake_answer(system, user, grade="OVER")
+
+    _p, _c, doc = make(scan, tmp_path, answer=answer, cfg=AIConfig(provider="fake", grade=False))
+    result = doc.run(workers=1)
+    assert result.documented > 0 and result.graded == 0 and result.chapters > 0
+    assert not any("senior engineer" in s or "second reviewer" in s for s in seen)
+    assert all(d.grade is None for d in doc.store.docs.values()) and any(d.origin == "ai" and d.pseudocode for d in doc.store.docs.values())
+    chapter = next(iter(doc.store.chapters.values()))
+    assert chapter.graded is False and chapter.rollup and chapter.rollup.strengths == []  # the fake model offered "simple"; it is not kept
+
+
+def test_no_grade_book_shows_pseudocode_and_no_grades_anywhere(scan, tmp_path):
+    _p, _c, doc = make(scan, tmp_path, cfg=AIConfig(provider="fake", grade=False))
+    doc.run(workers=1)
+    out = tmp_path / "book"
+    render_book(scan, doc.store.docs, out, doc.store.chapters)
+    html = (out / "matches.html").read_text()
+    assert "CALL" in html and "A feature." in html
+    assert "advisory" not in html and "Best-engineered" not in html and "Under-engineered" not in html and "Over-engineered" not in html and "Done well" not in html
+    assert "advisory" not in (out / "markdown" / "matches.md").read_text()
+
+
+def test_no_grade_is_cheaper_and_estimates_no_grading(scan, tmp_path):
+    _p, _c, graded = make(scan, tmp_path / "a")
+    _p, _c, plain = make(scan, tmp_path / "b", cfg=AIConfig(provider="fake", grade=False))
+    with_grades, without = graded.estimate("claude-haiku-4-5"), plain.estimate("claude-haiku-4-5")
+    assert with_grades.grade_calls > 0 and without.grade_calls == 0
+    assert without.pseudocode_calls == with_grades.pseudocode_calls and without.cost_usd < with_grades.cost_usd
+
+
+def test_grades_can_be_added_later_without_paying_for_the_pseudocode_again(scan, tmp_path):
+    seen: list[str] = []
+
+    def answer(system, user):
+        seen.append(system)
+        return fake_answer(system, user, grade="OVER")
+
+    store = tmp_path / "store"
+    first = Documenter(scan, AIConfig(provider="fake", grade=False), AIClient(FakeProvider(answer), None), Store(store))
+    first.run(workers=1)
+    seen.clear()
+    again = Documenter(scan, AIConfig(provider="fake"), AIClient(FakeProvider(answer), None), Store(store))
+    est = again.estimate("claude-haiku-4-5")
+    assert est.pseudocode_calls == 0 and est.grade_calls > 0 and est.chapter_calls > 0  # chapters are rewritten, they had no grades
+    result = again.run(workers=1)
+    assert result.documented == 0 and result.graded > 0
+    assert not any("plain-language pseudocode" in s for s in seen)
+    assert all(c.graded for c in again.store.chapters.values()) and next(iter(again.store.chapters.values())).rollup.strengths == ["simple"]  # type: ignore[union-attr]
+
+
+def test_grading_then_switching_it_off_keeps_the_grades_and_does_not_rewrite_chapters(scan, tmp_path):
+    store = tmp_path / "store"
+    graded = Documenter(scan, AIConfig(provider="fake"), AIClient(FakeProvider(fake_answer), None), Store(store))
+    graded.run(workers=1)
+    plain = Documenter(scan, AIConfig(provider="fake", grade=False), AIClient(FakeProvider(fake_answer), None), Store(store))
+    est = plain.estimate("claude-haiku-4-5")
+    assert est.pseudocode_calls == 0 and est.grade_calls == 0 and est.chapter_calls == 0
+    assert any(d.grade for d in plain.store.docs.values())
+
+
+def test_the_no_grade_flag_works_from_the_command_line(ts_project, tmp_path, monkeypatch, capsys):
+    from bookofcode import cli
+
+    seen: list[str] = []
+
+    def answer(system, user):
+        seen.append(system)
+        return fake_answer(system, user)
+
+    monkeypatch.setattr(cli, "make_provider", lambda *a, **k: FakeProvider(answer))
+    out = tmp_path / "book"
+    code = cli.main(["run", str(ts_project), "--provider", "deepseek", "--no-grade", "--yes", "--out", str(out), "--state", str(tmp_path / "state")])
+    shown = capsys.readouterr().out
+    assert code == 0 and "grading requests            0" in shown and "graded 0" in shown
+    assert not any("senior engineer" in s for s in seen) and "advisory" not in (out / "matches.html").read_text()

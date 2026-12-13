@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- `--no-grade` (or `[ai] grade = false`): write the pseudocode and chapters without engineering grades. Run again without it to add grades later; pseudocode already written is not asked for again. A chapter written without grades is rewritten when grades are added, and never lists strengths or concerns it has no basis for.
+- Fixed the cost estimate, which counted pseudocode again for pieces that already had it.
+
 ## 0.1.1
 
 - The `openai` package is now installed by default, so Kimi, DeepSeek and OpenAI work without an extra step.

@@ -134,11 +134,13 @@ class ChapterAI(BaseModel):
     concerns: list[str] = Field(default_factory=list)
     flow_titles: dict[str, str] = Field(default_factory=dict)
 
-    def to_doc(self) -> ChapterDoc:
-        return ChapterDoc(summary=self.summary, rollup=Rollup(summary=self.summary, strengths=self.strengths[:3], concerns=self.concerns[:3]), flow_titles=self.flow_titles)
+    def to_doc(self, graded: bool = True) -> ChapterDoc:
+        # Without grades there is nothing to base strengths or concerns on, so never keep any the model offers anyway.
+        strengths, concerns = (self.strengths[:3], self.concerns[:3]) if graded else ([], [])
+        return ChapterDoc(summary=self.summary, rollup=Rollup(summary=self.summary, strengths=strengths, concerns=concerns), flow_titles=self.flow_titles, graded=graded)
 
 
-def chapter_prompt(title: str, flows: list[tuple[str, str, str, str]], readme: str) -> tuple[str, str]:
+def chapter_prompt(title: str, flows: list[tuple[str, str, str, str]], readme: str, graded: bool = True) -> tuple[str, str]:
     """`flows` is (entry id, entry name, purpose, grade summary)."""
     body = [f"FEATURE: {title}"]
     if readme:
@@ -146,6 +148,8 @@ def chapter_prompt(title: str, flows: list[tuple[str, str, str, str]], readme: s
     body.append("ENTRY POINTS:")
     for entry_id, name, purpose, grades in flows[:40]:
         body.append(f"- id={entry_id} · {name} · {purpose} · {grades}")
+    if not graded:
+        body.append('No engineering grades were requested for this book. Leave "strengths" and "concerns" empty.')
     return load("chapter"), "\n".join(body)
 
 

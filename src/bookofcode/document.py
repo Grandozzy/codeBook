@@ -116,6 +116,8 @@ def is_documentable(unit: Unit, scan: Scan) -> bool:
 
 
 def wants_grade(unit: Unit, config: AIConfig) -> bool:
+    if not config.grade:
+        return False
     m = unit.metrics
     return m.loc >= config.min_loc_to_grade or m.cyclomatic >= 3 or m.calls >= 4
 
@@ -131,6 +133,11 @@ class Documenter:
         self._total = 0
         self._lock = threading.Lock()
 
+    def _chapter_done(self, slug: str) -> bool:
+        """A chapter written without grades is out of date once grading is switched on."""
+        existing = self.store.chapters.get(slug)
+        return existing is not None and (existing.graded or not self.config.grade)
+
     # ---- planning ----
     def targets(self, only: set[str] | None = None) -> list[Unit]:
         units = [u for u in self.scan.units.values() if is_documentable(u, self.scan) and (only is None or u.id in only)]
@@ -143,10 +150,12 @@ class Documenter:
             if self.store.current(unit) and self.store.current(unit).pseudocode and (not wants_grade(unit, self.config) or self.store.current(unit).grade):  # type: ignore[union-attr]
                 est.already_done += 1
                 continue
-            system, user = pseudocode_prompt(unit)
-            est.pseudocode_calls += 1
-            est.input_tokens += estimate_tokens(system + user)
-            est.output_tokens += min(900, 140 + unit.metrics.loc * 3)
+            current = self.store.current(unit)
+            if current is None or current.pseudocode is None:  # pseudocode already written is never asked for again
+                system, user = pseudocode_prompt(unit)
+                est.pseudocode_calls += 1
+                est.input_tokens += estimate_tokens(system + user)
+                est.output_tokens += min(900, 140 + unit.metrics.loc * 3)
             if wants_grade(unit, self.config):
                 gsystem, guser = grade_prompt(unit, self.scan.units, {}, None)
                 est.grade_calls += 1
@@ -156,7 +165,7 @@ class Documenter:
                 est.input_tokens += estimate_tokens(gsystem + guser) // 3
                 est.output_tokens += 90
         for chapter in self.scan.book.chapters:
-            if chapter.flows and chapter.slug not in self.store.chapters and (chapters is None or chapter.slug in chapters):
+            if chapter.flows and not self._chapter_done(chapter.slug) and (chapters is None or chapter.slug in chapters):
                 est.chapter_calls += 1
                 est.input_tokens += 400 + 60 * len(chapter.flows)
                 est.output_tokens += 450
@@ -286,7 +295,7 @@ class Documenter:
 
     def _chapters(self, result: Result, only: set[str] | None = None) -> None:
         assert self.client is not None
-        chapters = [c for c in self.scan.book.chapters if c.flows and c.slug not in self.store.chapters and (only is None or c.slug in only)]
+        chapters = [c for c in self.scan.book.chapters if c.flows and not self._chapter_done(c.slug) and (only is None or c.slug in only)]
         self._done, self._total = 0, len(chapters)
         for chapter in chapters:
             if self.cancel.is_set():
@@ -297,10 +306,10 @@ class Documenter:
                 doc = self.store.docs.get(entry.id)
                 grades = ", ".join(sorted({self.store.docs[i].grade.grade for i in flow.unit_ids if i in self.store.docs and self.store.docs[i].grade})) or "ungraded"  # type: ignore[union-attr]
                 flows.append((entry.id, entry.name, purpose_of(entry, doc.pseudocode.purpose if doc and doc.pseudocode else None), grades))
-            system, user = chapter_prompt(chapter.title, flows, chapter.summary)
+            system, user = chapter_prompt(chapter.title, flows, chapter.summary, self.config.grade)
             try:
                 answer, _ = self.client.ask_json("chapter", system, user, ChapterAI, 1200)
-                self.store.chapters[chapter.slug] = answer.to_doc()
+                self.store.chapters[chapter.slug] = answer.to_doc(self.config.grade)
                 result.chapters += 1
             except BudgetExceeded:
                 result.stopped_for = "budget"

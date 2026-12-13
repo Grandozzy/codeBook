@@ -67,6 +67,7 @@ def _ai_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--budget", type=float, help="stop before spending more than this many US dollars")
     parser.add_argument("--workers", type=int, default=0, help="parallel requests (default depends on the provider)")
     parser.add_argument("--second-opinion", choices=PROVIDER_NAMES, help="grade a second time with another provider and flag disagreements")
+    parser.add_argument("--no-grade", action="store_true", help="write the plain-language pseudocode and chapters but skip the engineering grades (cheaper; run again without this flag to add grades later)")
     parser.add_argument("--feature", action="append", default=[], help="only document this chapter (its folder name, e.g. client-matches); repeat for several")
     parser.add_argument("--out", default="book", help="output folder (default: ./book)")
 
@@ -92,6 +93,9 @@ def _apply_ai(config: Config, args: argparse.Namespace) -> None:
         config.ai.budget_usd = args.budget
     if args.second_opinion:
         config.ai.second_opinion = args.second_opinion
+    if getattr(args, "no_grade", False):
+        config.ai.grade = False
+        config.ai.second_opinion = ""
 
 
 def _prices(config: Config) -> dict[str, tuple[float, float]] | None:
@@ -167,7 +171,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
     store = Store(state_dir(root, args.state))
-    challenger = _challenger(config, root, client, args.state)
+    challenger = _challenger(config, root, client, args.state) if config.ai.grade else None
     documenter = Documenter(scan, config.ai, client, store, second, progress=lambda e: _progress(e), challenger=challenger)
     only, chapters = _scope(scan, args)
     est = documenter.estimate(client.provider.model, billed=client.provider.billed, only=only, chapters=chapters)
@@ -310,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     _ai_options(est)
     est.set_defaults(func=cmd_estimate)
 
-    run = sub.add_parser("run", help="write the book with AI pseudocode and grades")
+    run = sub.add_parser("run", help="write the book with AI pseudocode and grades (add --no-grade for pseudocode only)")
     _common(run)
     _ai_options(run)
     run.add_argument("--yes", action="store_true", help="do not ask before sending code to the provider")

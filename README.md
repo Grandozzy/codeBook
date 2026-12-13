@@ -15,6 +15,7 @@ bookofcode scan .                      # what is here (free)
 bookofcode book . --out book           # the book from the code alone (free)
 bookofcode estimate . --provider claude-cli
 bookofcode run . --provider anthropic --budget 10 --out book
+bookofcode run . --provider deepseek --no-grade --out book   # readable pseudocode only, no grades (about a quarter of the cost)
 bookofcode serve .                     # the live local app
 bookofcode export . --out book         # rebuild the book from what is already generated, no AI
 ```
@@ -116,6 +117,8 @@ Languages read with full syntax trees: TypeScript, TSX, JavaScript, Python. Also
 ## Cost and time (measured, not promised)
 
 Run `estimate` first; it sends nothing. As a guide, a 2,000-file TypeScript product (about 200,000 lines) comes to roughly 6,000 AI requests and 7 to 8 million tokens in, because grading re-sends the code. Unchanged code is cached and never sent again, so re-runs are close to free. Trivial code (types, constants, one-line wrappers, tests, translation tables) is documented from the parser's facts without any AI.
+
+**Pseudocode only, grades later.** `--no-grade` writes the plain-language pseudocode and the chapter introductions and skips the engineering grades, which is the larger share of the cost (on a real 2,000-file project the estimate went from about $26 to about $7 with the same model). Both ways stay available and share one cache: run again without `--no-grade` and only the grades are added, with the pseudocode already written never paid for twice. To grade just one feature, add `--feature <name>`. In `bookofcode.toml`, `[ai] grade = false` does the same.
 
 In login mode with Claude, extended thinking is turned off for these calls: it made each request about 14 times slower and costlier with no better answer.
 

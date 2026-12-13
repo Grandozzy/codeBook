@@ -15,6 +15,7 @@ class AIConfig:
     concurrency: int = 0  # 0 = pick by provider
     budget_usd: float = 0.0  # 0 = no cap
     second_opinion: str = ""  # a second provider name, to flag disagreement
+    grade: bool = True  # False writes the pseudocode and chapters but no engineering grades (cheaper; grades can be added later)
     grade_tests: bool = False
     min_loc_to_grade: int = 6
     challenge_provider: str = ""  # a different provider to challenge findings, if you have a stronger model elsewhere

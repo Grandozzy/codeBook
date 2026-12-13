@@ -249,6 +249,13 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    from . import calibrate
+
+    config = load(Path("."), args.config) if args.config else Config()
+    return calibrate.run(args.provider, args.model or "", args.repeat, config.ai.base_url, config.ai.extra_body or None)
+
+
 def cmd_book(args: argparse.Namespace) -> int:
     root, _, scan = _scan(args)
     out = Path(args.out)
@@ -290,6 +297,13 @@ def main(argv: list[str] | None = None) -> int:
     publish.add_argument("--domain", help="for surge: the address, for example my-book.surge.sh")
     publish.add_argument("--i-understand-this-is-public", action="store_true")
     publish.set_defaults(func=cmd_publish)
+
+    calibrate = sub.add_parser("calibrate", help="test an AI against six cases with known answers (a few cents; run it with your own key first)")
+    calibrate.add_argument("--provider", required=True, choices=PROVIDER_NAMES)
+    calibrate.add_argument("--model", help="model name for the provider")
+    calibrate.add_argument("--repeat", type=int, default=1, help="grade each case this many times to check it is stable")
+    calibrate.add_argument("--config", type=Path, help="bookofcode.toml, for base_url and extra_body")
+    calibrate.set_defaults(func=cmd_calibrate)
 
     est = sub.add_parser("estimate", help="show what a run would cost, without sending anything")
     _common(est)

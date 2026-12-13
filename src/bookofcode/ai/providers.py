@@ -82,7 +82,7 @@ class OpenAIProvider:
         try:
             import openai
         except ImportError as error:
-            raise FatalProviderError("Install the OpenAI extra: pip install 'bookofcode[openai]'") from error
+            raise FatalProviderError("The openai package is missing. Reinstall with: pip install --upgrade bookofcode") from error
         self._openai = openai
         if client is not None:
             self._client = client

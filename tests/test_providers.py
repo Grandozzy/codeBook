@@ -202,3 +202,39 @@ def test_keys_come_from_the_environment_and_the_address_can_be_overridden(monkey
 def test_prices_for_these_models_are_known_and_can_be_overridden():
     assert price_for("kimi-k2.6") == (0.95, 4.0) and price_for("deepseek-v4-pro") == (1.32, 3.96)
     assert price_for("deepseek-v4-pro", {"deepseek-v4-pro": (0.5, 1.0)}) == (0.5, 1.0)
+
+
+# ---- bookofcode calibrate: the self-test ships inside the package ----
+
+
+def test_the_calibration_cases_ship_inside_the_package():
+    from bookofcode import calibrate
+
+    names = sorted(p.name for p in calibrate.CASES.glob("*.ts"))
+    assert names == ["best_clamp.ts", "best_group_by.ts", "over_config_layers.ts", "over_strategy_iseven.ts", "under_money_floats.ts", "under_quadratic_dedupe.ts"]
+
+
+def test_calibrate_scores_a_model_against_the_known_answers(monkeypatch, capsys):
+    from bookofcode import calibrate
+    class Stub:
+        name, model = "fake", "fake-1"
+
+    monkeypatch.setattr(calibrate, "make_provider", lambda *a, **k: Stub())
+    monkeypatch.setattr(calibrate.AIClient, "ask_json", lambda self, stage, system, user, cls, mt=0, fresh=False: (_fake_grade(user), None))
+    assert calibrate.run("fake") == 0
+    assert "6 of 6 correct" in capsys.readouterr().out
+
+
+def _fake_grade(user: str):
+    from bookofcode.schemas import Grade
+
+    kind = next(k for k in ("under", "over", "best") if f"{k}_" in user)
+    return Grade.model_construct(grade={"under": "UNDER", "over": "OVER", "best": "BEST"}[kind], confidence="high", reason="r", evidence=[], checked="", intent="", alternatives=[], suggestion="", recommendations=[])
+
+
+def test_calibrate_reports_a_missing_key_instead_of_crashing(monkeypatch, capsys):
+    from bookofcode import calibrate
+
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    assert calibrate.run("deepseek") == 2
+    assert "DEEPSEEK_API_KEY" in capsys.readouterr().err

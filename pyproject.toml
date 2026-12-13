@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bookofcode"
-version = "0.1.0"
+version = "0.1.1"
 description = "Read any codebase as a book: pseudocode by feature, with an advisory engineering grade for each piece."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,6 +31,7 @@ dependencies = [
   "pathspec>=0.12",
   "pydantic>=2.6",
   "jinja2>=3.1",
+  "openai>=1.50",  # OpenAI, Kimi, DeepSeek and any OpenAI-compatible service
 ]
 
 [project.urls]
@@ -40,9 +41,8 @@ Issues = "https://github.com/Grandozzy/codeBook/issues"
 
 [project.optional-dependencies]
 anthropic = ["anthropic>=0.40"]
-openai = ["openai>=1.50"]  # also used for Kimi, DeepSeek and any OpenAI-compatible service
 google = ["google-genai>=0.3"]
-all = ["anthropic>=0.40", "openai>=1.50", "google-genai>=0.3"]
+all = ["anthropic>=0.40", "google-genai>=0.3"]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
 
 [project.scripts]

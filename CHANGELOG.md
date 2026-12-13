@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- The `openai` package is now installed by default, so Kimi, DeepSeek and OpenAI work without an extra step.
+- `bookofcode calibrate --provider <name>`: the six-case self-test now ships inside the package, so anyone can check a model with their own key.
+
 ## 0.1.0
 
 First release.

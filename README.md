@@ -43,7 +43,7 @@ Python 3.11 or newer. Nothing else: no Node, no compiler. The code readers ship 
 
 `--second-opinion <provider>` grades each piece a second time with another AI and flags disagreements.
 
-**Verification status.** Claude (login mode): 6 of 6, 12 of 12 over repeated runs. DeepSeek V4 Pro: 6 of 6 in one run, by the maintainer, on 2026-12-12. Kimi K2.6: the adapter is unit-tested but has not been run against the live service, so treat it as experimental until someone reports a result. Run `python scripts/calibrate.py --provider <name>` with your own key (about 10 cents) and open an issue with the output, good or bad. The Anthropic, OpenAI and Google API adapters are unit-tested only.
+**Verification status.** Claude (login mode): 6 of 6, 12 of 12 over repeated runs. DeepSeek V4 Pro: 6 of 6 in one run, by the maintainer, on 2026-12-12. Kimi K2.6: the adapter is unit-tested but has not been run against the live service, so treat it as experimental until someone reports a result. Run `bookofcode calibrate --provider <name>` with your own key (about 10 cents) and open an issue with the output, good or bad. The Anthropic, OpenAI and Google API adapters are unit-tested only.
 
 **Keys.** Put the key in your environment (`export DEEPSEEK_API_KEY=...`), never in `bookofcode.toml` or a file you commit. Book of Code never writes a key to disk, never prints one, and sends it only to the address of the service you chose. The cost estimates for Kimi and DeepSeek are list-price guesses that differ by host, so check your provider's page and set the real figures:
 
@@ -79,7 +79,7 @@ For each piece, the AI must first state the **intent**, list **two or three viab
 
 1. **Quoted evidence.** Every claim must quote the code it is about, and the tool checks the quote really appears on the lines cited. An invented claim ("this is called twice") has nothing real to quote and is dropped.
 2. **A challenge pass.** Every UNDER or OVER finding is handed to a *stronger* model whose only job is to prove it wrong. Real example from testing: a small model called a valid `String.replace(..., () => value)` a bug, and checked its own work and agreed; a larger model correctly pointed out that JavaScript accepts a replacer function, and the finding was marked disputed. Set `challenge_model` to choose it; `verify_findings = false` turns it off.
-3. **A calibration set** (`calibration/`, `python scripts/calibrate.py`): six known cases that every prompt change is measured against (currently 6 of 6, and 12 of 12 over repeated runs).
+3. **A calibration set** (`calibration/`, `bookofcode calibrate --provider <name>`): six known cases that every prompt change is measured against (currently 6 of 6, and 12 of 12 over repeated runs).
 
 Findings that fail a check are **kept and labelled** ("Disputed on review", low confidence), never silently removed or silently shown.
 

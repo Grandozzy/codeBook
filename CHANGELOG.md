@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- No change to the tool. Releases now publish to PyPI from GitHub through trusted publishing (tests, then one build, then an upload that waits for the maintainer's approval), instead of from a laptop with a token. See RELEASING.md.
+
 ## 0.1.6
 
 - Fixed: an AI answer that could not be read (broken JSON) was saved in the cache before it was checked, so every rerun was handed the same broken answer for free and the piece failed forever. A bad answer is now dropped from the cache, so a rerun asks again.
